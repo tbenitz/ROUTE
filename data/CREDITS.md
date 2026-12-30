@@ -40,17 +40,19 @@ Each JSON file contains one westbound itinerary. Distances along the line use me
 - `freeway` contains estimated start and end distances of freeway-style sections from route numbers and road names. I-80 and I-90 use a continuous freeway profile.
 - `parkRoad` records the US 20 park connection.
 
-Scenery, settlement footprints, businesses, rest facilities and traffic are simulated. A town label does not identify an actual fuel station or guarantee a public stopping place.
+Land cover on either side of the centerline is sampled from [USGS Annual NLCD 2024](LANDUSE.md). Scenery, individual building footprints, businesses, rest facilities and traffic are simulated. A town label does not identify an actual fuel station or guarantee a public stopping place.
 
 ## Selected bridges and tunnels
 
-The `structures` array contains approximate start and end distances in metres, type (`bridge` or `tunnel`) and a short label. Bridge labels describe the water body or feature crossed. They may differ from official structure names. The 455 intervals across nine itineraries include repeated crossings where routes share pavement.
+The `structures` array contains approximate start and end distances in metres, type (`bridge` or `tunnel`) and a short label. Bridge labels describe the water body or feature crossed. They may differ from official structure names. The initial 455 intervals are augmented by the local [crossing inventory](crossings.js). Across all nine alignments the game renders 1,521 water crossings, 3,330 elevated stretches over land or rail, 2,805 overhead cross streets and 29 tunnels. Totals count shared stretches on each alignment. Overhead cross streets include 1,800 labels.
+
+The crossing file contains route-indexed arrays of overhead crossing distances, viaduct spans with an optional railroad flag, water crossing intervals, selected structural types and cross-street names. A smoothed five-metre vertical profile interpolates approach ramps to the road decks. The roadway, vehicle, scenery and camera share that profile. The game estimates the span heights and the highways under or over the main route. Some nearby structures may be consolidated or omitted. The routing data and precomputed inventory are distributed under the ODbL terms above.
 
 These samples use the Federal Highway Administration’s [2025 National Bridge Inventory](https://www.fhwa.dot.gov/bridge/nbi/ascii2025.cfm) and [2026 National Tunnel Inventory](https://www.fhwa.dot.gov/bridge/inspection/tunnel/inventory/download.cfm). Selected highway records were matched by position, facility, direction and route. Adjacent tunnel sections and parallel bridge spans were consolidated where appropriate. Start and end distances are inferred from reference points and reported lengths. Coverage is selective. Roadside water, support geometry, tunnel interiors, clearances and cuttings are simulated.
 
 ## Elevation and overview map
 
-The `.dem` files store little-endian signed 16-bit elevation samples in metres at 250 m intervals. Each record is a smoothed center height and two lateral terrain samples. A linear 6.8% grade cap is applied in both directions before final interpolation. Ground measurements can differ from the roadway at cuts, decks, elevated streets and tunnels. Rendered ridgelines and ground detail are procedural.
+The `.dem` files store little-endian signed 16-bit elevation samples in metres at 250 m intervals. Each record is a smoothed center height and two lateral terrain samples. The base data has a 6.8% grade cap. The driving profile is smoothed again after adding the bridge approaches and limited to 6.6% in both directions. Ground measurements can differ from the roadway at cuts, decks, elevated streets and tunnels. Rendered ridgelines and ground detail are procedural.
 
 Terrain Tiles was accessed on 2026-12-30 from [AWS Open Data](https://registry.opendata.aws/terrain-tiles/), using Mapzen Terrarium tiles at zoom 9. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data from the U.S. National Oceanic and Atmospheric Administration. Canadian terrain data contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). Full [terrain data acknowledgments](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 

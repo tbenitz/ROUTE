@@ -2,7 +2,7 @@
 
 A westbound driving simulator for Chrome with nine vehicles, seven highways, and a personal radio. Start at an ocean, pick a shorter leg between towns, or drive a historic corridor. The game runs in the browser from this repository’s root.
 
-**[Open ROUTE on GitHub Pages](https://tbenitz.github.io/ROUTE/)** once publishing is enabled. The Pages source is **Deploy from a branch → main → / (root)**. No build step, server application, account or API key is needed. Use HTTP or HTTPS so Chrome can load the modules, assets and route worker.
+**[Open ROUTE on GitHub Pages](https://tbenitz.github.io/ROUTE/)** for a drive. The Pages source is **Deploy from a branch → main → / (root)**. No build step, server application, account or API key is needed. Use HTTP or HTTPS so Chrome can load the modules, assets and route worker.
 
 ![Opening panorama from the Photoreal Skies collection](assets/open-road.webp)
 
@@ -14,6 +14,14 @@ A westbound driving simulator for Chrome with nine vehicles, seven highways, and
 4. Use **G** for the next rest stop, fuel or a vehicle change. **Esc** opens the trip menu. **Save and exit** returns to the highways. **My trips** restores each alignment’s latest checkpoint. Release the parking brake with **P** or use **F**.
 
 The trip planner shows approximate travel time. The simulation defaults to real time. At a steady 60 mph, one simulated hour covers 60 miles. **Settings → Drive** offers 2× through 16× travel. **Settings → Weather** controls the daylight cycle separately. Switching tabs pauses the drive.
+
+## Where to see the scenery
+
+- **Route 66 from Chicago** starts among shops, banks, apartments and office towers. The first two miles include the South Branch of the Chicago River, an elevated stretch and the Peoria Street overpass. Follow the highway toward Joliet for outer neighborhoods, industrial lots and open farmland.
+- **US 6 from Denver** crosses roads and the South Platte as it heads toward the suburbs and mountain grades. Try **C** for a driver’s view or select the drone in Settings to see the changes in elevation.
+- **US 50 from Ocean City** reaches the Sinepuxent Bay bridge within the first mile.
+
+Roadside development follows sampled [2024 USGS land cover](data/LANDUSE.md) on each side. A town can change from busy downtown blocks to residential streets, shopping areas and industrial lots. Farmsteads have separate siting rules. Only agricultural sections can host barns. Their locations are spaced at least 1.2 km apart along each route. Barn sites, houses, trees, parked cars and street furniture are placed deterministically so the same view returns on a later visit.
 
 ## Controls
 
@@ -46,7 +54,7 @@ A standard gamepad uses the left stick, drive and brake triggers, A for auto dri
 
 See the **[road atlas, measured distances and licensing](data/CREDITS.md)**. The paths are connected geographic itineraries. The game follows a single westbound corridor at a time. Side streets, bypass scenery, junction layouts and off-route ramps are illustrative. Free navigation through a complete street network is outside this build. Mapped itineraries can diverge from individual signed highway segments.
 
-Selected bridges, tunnels, towns and terrain elevations use public data. Local terrain, buildings, lane counts, signals, speed limits, service stops, pedestrian activity, traction, weather and time-zone boundaries are simulated or approximated. Virtual pedestrians stay on sidewalks and at stops. The mirror views share one rear camera. Snow tracks and puddles are material effects. Model cabins and vehicle dynamics are game estimates. Current road access, rules, exact buildings and weather cannot be inferred from the simulation.
+Selected water crossings, elevated road and rail spans, overpasses, tunnels, towns and terrain elevations use public data. The game estimates deck profiles, support layouts and architectural styles. Vehicles on elevated cross streets are visual traffic. Local terrain, buildings, lane counts, signals, speed limits, service stops, pedestrian activity, traction, weather and time-zone boundaries are simulated or approximated. Virtual pedestrians stay on sidewalks and at stops. The mirror views share one rear camera. Snow tracks and puddles are material effects. Model cabins and vehicle dynamics are game estimates. Current road access, rules, exact buildings and weather cannot be inferred from the simulation.
 
 ## Attribution
 
@@ -63,10 +71,12 @@ Optional headless physics tests run from the repository root with a recent Node.
 ```sh
 node tests/atlas.mjs
 node tests/profile.mjs
+node tests/structures.mjs
+node tests/scenery.mjs
 node tests/controls.mjs
 node tests/routes.mjs
 node tests/routes.mjs 66 5000000 0 0 0
 node tests/routes.mjs 80 5000000 1 0 .02
 ```
 
-The first four commands check atlas distances, elevation profiles, service placement, vehicle controls, speed and distance, fuel stops, handling, and the opening 8 km of every alignment. The last two are long runs with zero or very light regular traffic. They run the simulation without graphics and do not measure browser frame rates.
+The first six commands check atlas distances, elevation profiles, crossing and service placement, parcel spacing, model availability, vehicle controls, speed and distance, fuel stops, handling, and the opening 8 km of every alignment. The scenery check scans all nine alignments and may take a few minutes. The last two are long runs with zero or very light regular traffic. They run the simulation without graphics and do not measure browser frame rates.

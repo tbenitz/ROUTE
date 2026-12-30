@@ -1,3 +1,4 @@
+import { crossings } from './data/crossings.js'
 export const MILE = 1609.344
 export const clamp = (v, l = 0, h = 1) => Math.min(h, Math.max(l, v)),
   mix = (a, b, x) => a + (b - a) * x
@@ -34,11 +35,21 @@ export class Road {
     Object.assign(this, meta, data)
     this.dem = new Int16Array(data.elevation || 0)
     this.isInterstate = ['90', '80', '66modern'].includes(this.id)
-    this.structures ??= []
+    const [over = [], decks = [], rivers = [], types = {}, streetNames = {}] = crossings[this.id] || []
+    this.overpasses = over
+    this.bridgeTypes = types
+    this.streetNames = streetNames
+    this.structures = [
+      ...(this.structures || []),
+      ...decks.map(([a, b, rail]) => [a, b, 'viaduct', rail ? 'Railway crossing' : 'Elevated roadway', rail]),
+      ...rivers.map(([a, b, name]) => [a, b, 'bridge', name]),
+    ].sort((a, b) => a[0] - b[0])
+    this.buildGrades()
     this.laneSamples = this.junctions.filter((j) => j[3] >= 2)
     this.stops = []
     const add = (s, type, name) => {
-      if (this.structures.some(([a, b]) => s >= a - 80 && s <= b + 80)) return
+      if (type !== 'service' && this.highway(s)) return
+      if (this.structureAt(s, 74) || this.underpassAt(s, 45)) return
       if (s < 60 || s > this.length - 100 || this.stops.some((st) => Math.abs(st.s - s) < 150)) return
       this.stops.push({ s, type, name })
     }
@@ -89,7 +100,71 @@ export class Road {
       state: this.states[Math.max(0, seek(this.states, s, true))][1],
     }
   }
+  // Lookup remains logarithmic as the inventory grows. Only the renderer
+  // needs all crossings in a streamed section.
+  structureAt(s, pad = 0) {
+    const i = seek(this.structures, s + pad, true)
+    return i >= 0 && this.structures[i][1] >= s - pad ? this.structures[i] : undefined
+  }
+  underpassAt(s, pad) {
+    const i = seek(this.overpasses, s + pad, false)
+    return i >= 0 && this.overpasses[i] >= s - pad
+  }
+  // Terrain tiles often sample the river or street below a deck. Reconstruct
+  // short approaches with a smooth profile. A shared profile for tires,
+  // traffic, cameras, pavement and barriers prevents floating at the seams.
+  buildGrades() {
+    const stride = this.stride,
+      n = this.heading.length
+    const base = new Float32Array(n),
+      profile = new Float32Array(n)
+    for (let i = 0; i < n; i++) profile[i] = base[i] = this.demHeight(i * stride, 0)
+    for (const [a, b, type] of this.structures) {
+      if (type === 'tunnel') continue
+      const length = b - a
+      const rise =
+        type === 'viaduct'
+          ? length > 120
+            ? 7.8
+            : 5.4
+          : length < 60
+            ? 1.55
+            : length < 120
+              ? 2.45
+              : Math.min(8, 3.4 + length * 0.006)
+      const ramp = 48 + rise * 29
+      const stop = Math.min(n - 1, Math.ceil((b + ramp) / stride))
+      for (let j = Math.max(0, Math.floor((a - ramp) / stride)); j <= stop; j++) {
+        const t = clamp(1 - Math.max(a - j * stride, j * stride - b, 0) / ramp)
+        profile[j] = Math.max(profile[j], base[j] + rise * t * t * (3 - 2 * t))
+      }
+    }
+    const change = stride * 0.066
+    for (let i = 1; i < n; i++) profile[i] = Math.min(profile[i], profile[i - 1] + change)
+    for (let i = n - 2; i >= 0; i--) profile[i] = Math.min(profile[i], profile[i + 1] + change)
+    // Round the crests where the approaches of close-set bridges overlap.
+    const shape = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      let sum = 0
+      for (let d = -4; d <= 4; d++) sum += profile[clamp(i + d, 0, n - 1)] * (5 - Math.abs(d))
+      shape[i] = sum / 25
+      base[i] = Math.max(0, shape[i] - base[i])
+    }
+    this.deckLift = base
+    this.profile = shape
+  }
+  lift(s) {
+    const q = clamp(s / this.stride, 0, this.deckLift.length - 1.00001),
+      i = Math.floor(q)
+    return mix(this.deckLift[i], this.deckLift[i + 1], q - i)
+  }
   terrain(s, col = 0) {
+    if (col) return this.demHeight(s, col)
+    const q = clamp(s / this.stride, 0, this.profile.length - 1.00001),
+      i = Math.floor(q)
+    return mix(this.profile[i], this.profile[i + 1], q - i)
+  }
+  demHeight(s, col) {
     const d = this.dem
     if (!d.length) return 88 + 6 * Math.sin(s * 0.001)
     const j = clamp(s / 250, 0, d.length / 3 - 1.001),
@@ -177,7 +252,7 @@ export class Road {
                 : h > 420
                   ? 'Foothills'
                   : 'Woodlands'
-    const structure = this.structures.find(([a, b]) => s >= a && s <= b),
+    const structure = this.structureAt(s),
       tunnel = structure?.[2] === 'tunnel'
     return {
       ...g,

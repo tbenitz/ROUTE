@@ -1,3 +1,4 @@
+import { district } from './districts.js'
 import { routes } from './data/index.js'
 import { VEHICLES, Sim, DEFAULTS } from './sim.js'
 import { loadCar } from './cars.js'
@@ -320,7 +321,7 @@ function map() {
     meta.name,
     chart(meta, [p.lat, p.lon], meta.towns[from][0], sim.end) +
       '<div class="row">' +
-      (p.structure?.[3] || p.region) +
+      (p.structure?.[3] || district(r, c.s).label) +
       ' · ' +
       p.state +
       '<span></span>' +
@@ -584,7 +585,7 @@ function credits() {
   show(
     'credits',
     'About the drive',
-    '<h3>Geographic scale</h3><p>The game follows connected westbound road paths. Mileage is measured along each path. Curves are smoothed for driving. Detours and connectors can differ from signed highways. This simulation has no live road or closure information.</p><p>Elevations use smoothed terrain samples. Towns, selected water crossings and tunnels are mapped. Individual buildings, lane layouts, lights, speed limits, service stops and side roads are generated. Side roads are scenery. Cabins and vehicle specifications are approximations.</p><p>Auto drive uses an in-game steering, speed and traffic controller. It has no connection to a real vehicle.</p><p>Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> · OSRM · GeoNames · USGS · Mapzen · U.S. Census · FHWA</p><p>Models from Game-Assets and Photoreal Nature. Materials and lighting from Photoreal Terrain PBR and Photoreal Skies HDRI. Rendered with Three.js.</p><p><a href="https://github.com/tbenitz/ROUTE/blob/main/data/CREDITS.md" target="_blank">Road atlas and licenses</a> &nbsp; · &nbsp; <a href="https://github.com/tbenitz/ROUTE/blob/main/README.md" target="_blank">Asset credits and guide</a></p>',
+    '<h3>Geographic scale</h3><p>The game follows connected westbound road paths. Mileage is measured along each path. Curves are smoothed for driving. Detours and connectors can differ from signed highways. This simulation has no live road or closure information.</p><p>Elevations use smoothed terrain samples. Towns, selected bridges, tunnels and grade-separated crossings use public map and inventory records. Neighborhoods and fields follow the 2024 USGS land cover sampled on each side. The game estimates structure designs and deck heights. Individual buildings, lane layouts, lights, speed limits, service stops and side roads are generated. Side roads are scenery. Cabins and vehicle specifications are approximations.</p><p>Auto drive uses an in-game steering, speed and traffic controller. It has no connection to a real vehicle.</p><p>Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> · OSRM · GeoNames · USGS · Mapzen · U.S. Census · FHWA</p><p>Models from Game-Assets and Photoreal Nature. Materials and lighting from Photoreal Terrain PBR and Photoreal Skies HDRI. Rendered with Three.js.</p><p><a href="https://github.com/tbenitz/ROUTE/blob/main/data/CREDITS.md" target="_blank">Road atlas and licenses</a> &nbsp; · &nbsp; <a href="https://github.com/tbenitz/ROUTE/blob/main/README.md" target="_blank">Asset credits and guide</a></p>',
   )
 }
 const fmtClock = (n) => {

@@ -293,8 +293,7 @@ export class Engine {
     player.userData.update(c, dt, interior)
     this.camera(
       Math.min(dt, 0.08),
-      road.structures.some(([a, b, t]) => t === 'tunnel' && c.s > a - 30 && c.s < b + 35) &&
-        [4, 11, 12, 13].includes(view)
+      (road.structureAt(c.s, 35)?.[2] === 'tunnel' || road.underpassAt(c.s, 29)) && [4, 11, 12, 13].includes(view)
         ? 0
         : view,
       Math.atan(region.grade),

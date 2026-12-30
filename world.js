@@ -1,3 +1,6 @@
+import { construction } from './structures.js'
+import { section } from './districts.js'
+import { streetscape, cropTone, districtLight } from './streetscape.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -17,6 +20,8 @@ const steel = new T.MeshStandardMaterial({ color: 0x67737d, metalness: 0.39 })
 const water = new T.MeshStandardMaterial({ color: 0x428497, metalness: 0.23, roughness: 0.18, side: T.DoubleSide })
 const dark = new T.MeshLambertMaterial({ color: 0x28282a, side: T.DoubleSide })
 const orange = new T.MeshLambertMaterial({ color: 0xff591b, emissive: 0x511700 })
+const paving = new T.MeshLambertMaterial({ side: T.DoubleSide, color: 0xd4dcdf })
+const turf = new T.MeshLambertMaterial({ side: T.DoubleSide })
 const grassMap = {},
   plants = new T.MeshLambertMaterial({
     alphaTest: 0.36,
@@ -77,6 +82,8 @@ function init() {
   if (prepared) return
   prepared = true
   asphalt.map = tex('asphalt_02color.webp')
+  paving.map = tex('pavement.webp')
+  turf.map = tex('grass_groundcolor.webp')
   asphalt.normalMap = tex('asphalt_02normal.webp', false)
   asphalt.normalScale.set(0.37, 0.37)
   plants.map = tex('grove.webp')
@@ -226,190 +233,6 @@ function mesh(group, geo, mat, pos, w, h, d, rot = 0) {
   group.add(m)
   return m
 }
-// Sweep the lining, barriers and deck along the same cross sections as the
-// pavement. Each material is submitted once per chunk, including the lights.
-const lining = new T.MeshBasicMaterial({ color: 0xa3a19b, side: T.DoubleSide })
-const arch = new T.MeshLambertMaterial({ color: 0x50555c, emissive: 0x1c1813, side: T.DoubleSide })
-const concrete = new T.MeshLambertMaterial({ color: 0x8e8f8d, side: T.DoubleSide })
-const beacon = new T.MeshBasicMaterial({ color: 0xffc469, side: T.DoubleSide, toneMapped: false })
-const led = new T.MeshBasicMaterial({ color: 0xfff6df, side: T.DoubleSide, toneMapped: false })
-function buildLining() {
-  if (lining.map) return
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 256
-  const x = canvas.getContext('2d')
-  for (let y = 0; y < 256; y += 12)
-    for (let u = 0; u < 512; u += 32) {
-      let k = 141 + Math.floor(rand(u + y * 8) * 19)
-      x.fillStyle = 'rgb(' + k + ',' + k + ',' + (k - 7) + ')'
-      x.fillRect(u, y, 31.4, 11.4)
-    }
-  x.fillStyle = '#445b5f'
-  x.fillRect(0, 152, 512, 26)
-  x.fillStyle = '#cf7a2c'
-  x.fillRect(0, 152, 512, 5)
-  let g = x.createRadialGradient(256, 12, 0, 256, 18, 255)
-  g.addColorStop(0, 'rgba(255,240,197,.9)')
-  g.addColorStop(0.54, 'rgba(48,42,35,.18)')
-  g.addColorStop(1, 'rgba(15,17,19,.66)')
-  x.fillStyle = g
-  x.fillRect(0, 0, 512, 256)
-  const tex = (lining.map = new T.CanvasTexture(canvas))
-  tex.colorSpace = T.SRGBColorSpace
-  tex.wrapS = tex.wrapT = T.RepeatWrapping
-  tex.anisotropy = 4
-}
-function construction(root, road, local, spans, s, end) {
-  if (!spans.length) return
-  buildLining()
-  const cement = new Surface(),
-    tiles = new Surface(),
-    vault = new Surface(),
-    white = new Surface(),
-    amber = new Surface(),
-    metal = new Surface(),
-    river = new Surface(),
-    cliff = new Surface(),
-    seam = new Surface()
-  const endcap = (p, w, h) => {
-    const P = (x, y) => local(p, x, y)
-    for (let k of [-1, 1]) {
-      cement.panel(P(k * w, -0.2), P(k * (w + 2), -0.2), P(k * (w + 2), h + 1.7), P(k * w, h + 1.7), 0, 0, 1, 1)
-      for (let j = 0; j < 9; j++) {
-        let a = (j * pi) / 18,
-          b = ((j + 1) * pi) / 18,
-          l = k * w * Math.cos(a),
-          r = k * w * Math.cos(b)
-        cement.panel(
-          P(l, 4.85 + 2.95 * Math.sin(a)),
-          P(l, h + 1.7),
-          P(r, h + 1.7),
-          P(r, 4.85 + 2.95 * Math.sin(b)),
-          0,
-          0,
-          1,
-          1,
-        )
-      }
-      cliff.panel(
-        P(k * (w + 2), -0.2),
-        P(k * (w + 18), -0.2),
-        P(k * (w + 7), h + 1.4),
-        P(k * (w + 2), h + 1.7),
-        0,
-        0,
-        2,
-        1,
-      )
-    }
-  }
-  for (const [from, to, kind] of spans) {
-    const tunnel = kind === 'tunnel',
-      lo = 3 * Math.floor(from / 3),
-      hi = 3 * Math.ceil(to / 3)
-    let width = 0
-    if (tunnel) for (let m = lo; m <= hi + 24; m += 24) width = Math.max(width, road.at(m).edge + 3.45)
-    for (let m = Math.max(lo, s); m < Math.min(hi, end); m += 3) {
-      const a = road.point(m),
-        b = road.point(m + 3)
-      const A = (x, h) => local(a, x, h),
-        B = (x, h) => local(b, x, h)
-      const wall = (surf, x, y, X, h) => {
-        surf.panel(A(x, y), B(X, y), B(X, h), A(x, h), 0, 0, 1, 1)
-      }
-      const panel = (surf, x, h, y, H, X = x, Y = y, scale = 4) =>
-        surf.panel(A(x, h), A(y, H), B(Y, H), B(X, h), x / scale, (m - s) / scale, y / scale, (m + 3 - s) / scale)
-      const w = tunnel ? width : road.at(m).edge + 2.93,
-        W = tunnel ? width : road.at(m + 3).edge + 2.93
-      const r = road.at(m),
-        R = road.at(m + 3)
-      if (tunnel) {
-        if (m === lo) endcap(a, w, 7.8)
-        if (m + 3 === hi) endcap(b, w, 7.8)
-        for (let k = 0; k < 18; k++) {
-          const u = (k * pi) / 18,
-            v = ((k + 1) * pi) / 18
-          panel(vault, w * Math.cos(u), 4.85 + 2.95 * Math.sin(u), w * Math.cos(v), 4.85 + 2.95 * Math.sin(v))
-        }
-        panel(cement, -w - 2, 9.5, w + 2, 9.5)
-      } else {
-        const riverWidth = Math.min(540, Math.max(110, (to - from) * 0.9))
-        river.panel(
-          A(-riverWidth, -8.25),
-          A(riverWidth, -8.25),
-          B(riverWidth, -8.25),
-          B(-riverWidth, -8.25),
-          0,
-          (m - lo) / 18,
-          riverWidth / 13,
-          (m - lo + 3) / 18,
-        )
-        if (m === lo || m + 3 === hi) {
-          const P = m === lo ? A : B
-          cliff.panel(P(-172, -0.15), P(172, -0.15), P(172, -10), P(-172, -10), 0, 0, 40, 1)
-        }
-        panel(vault, -w, -0.93, w, -0.93, -W, W)
-        if (m % 42 === 0) {
-          const p = local(a, 0, -5)
-          mesh(root, box, concrete, p, w * 1.44, 9, 1.8, -a.a)
-        }
-      }
-      for (let side of [-1, 1]) {
-        const x = side * w,
-          X = side * W
-        panel(cement, side * (r.edge + 1), -0.06, x + side * 0.55, -0.06, side * (R.edge + 1), X + side * 0.55)
-        wall(cement, x, -0.09, X, 0.79)
-        panel(cement, x, 0.79, x + side * 0.45, 0.79, X, X + side * 0.45)
-        wall(cement, x + side * 0.45, -0.93, X + side * 0.45, 0.79)
-        if (m % 15 === 0)
-          panel(amber, x - side * 0.035, 0.56, x - side * 0.035, 0.65, X - side * 0.035, X - side * 0.035)
-        if (tunnel) {
-          tiles.panel(A(x, 0.78), B(X, 0.78), B(X, 4.86), A(x, 4.86), (m - s) / 15, 0, (m + 3 - s) / 15, 1)
-          panel(metal, x - side * 0.09, 4.25, x - side * 0.09, 4.35)
-          const lightX = x * 0.77
-          panel(metal, lightX - 0.25, 6.36, lightX + 0.25, 6.36)
-          if (m % 15 === 6) panel(white, lightX - 0.16, 6.32, lightX + 0.16, 6.32)
-          panel(cliff, x + side * 1.6, 9.5, x + side * 15, -0.4)
-        } else {
-          const post = (surf, y, h) =>
-            panel(surf, x + side * 0.13, y, x + side * 0.13, y + h, X + side * 0.13, X + side * 0.13)
-          post(metal, 1.03, 0.11)
-          post(metal, 1.29, 0.11)
-          metal.panel(
-            A(x + side * 0.13, 0.79),
-            local(road.point(m + 0.14), x + side * 0.13, 0.79),
-            local(road.point(m + 0.14), x + side * 0.13, 1.39),
-            A(x + side * 0.13, 1.39),
-            0,
-            0,
-            1,
-            1,
-          )
-          if (m % 60 === 0 && to - from > 255) {
-            mesh(root, box, steel, A(x + side * 0.3, 4.2), 0.14, 8, 0.14, -a.a)
-            mesh(root, box, steel, A(x - side * 0.62, 8.15), 2, 0.12, 0.16, -a.a)
-            mesh(root, box, lamps, A(x - side * 1.42, 8.06), 0.65, 0.1, 0.26, -a.a)
-          }
-        }
-      }
-      if (!tunnel && m % 36 === 0) {
-        const c = road.point(m + 0.13)
-        seam.panel(A(-w, 0.011), A(w, 0.011), local(c, w, 0.011), local(c, -w, 0.011), 0, 0, 1, 1)
-      }
-    }
-  }
-  cement.finish(root, concrete)
-  tiles.finish(root, lining)
-  vault.finish(root, arch, true)
-  white.finish(root, led)
-  amber.finish(root, beacon)
-  metal.finish(root, dark)
-  river.finish(root, water)
-  cliff.finish(root, grassMap.rock_face)
-  seam.finish(root, dark)
-}
-
 const chunkLength = 150
 class Chunk {
   constructor(world, index) {
@@ -427,40 +250,91 @@ class Chunk {
     this.signals = []
     this.walkers = []
     this.specs = []
+    this.lanes = []
+    this.localCars = []
+    this.ranges = []
     this.detail = null
     this.peds = []
     const root = this.root,
       local = (p, l = 0, h = 0) => new V(p.x - origin.x + l * p.ca, p.y - origin.y + h, p.z - origin.z + l * p.sa)
     const loc = (m, l, h) => local(road.point(m), l, h),
-      add = (key, m, l, scale, rotation = 0, mode = 'y', offset = 0) =>
-        this.specs.push([key, loc(m, l, offset), scale, -road.point(m).a + rotation, mode])
+      add = (key, m, l, scale, rotation = 0, mode = 'y', offset = 0, tint = 0xffffff, stretch = 1) =>
+        this.specs.push([key, loc(m, l, offset), scale, -road.point(m).a + rotation, mode, tint, stretch])
     const spans = (road.structures || []).filter(([from, to]) => from < end + 120 && to > s - 120)
     const onSpan = (m, pad = 0) => spans.some(([from, to]) => m >= from - pad && m < to + pad)
-    construction(root, road, local, spans, s, end)
+    const overhead = road.overpasses.filter((m) => m > s - 115 && m < end + 115)
+    const plan = (this.plan = section(road, index))
+    const zone = (side) => plan.sides[side > 0 ? 1 : 0]
+    const onStreet = (m, d = 6) => plan.sideStreet !== null && Math.abs(m - plan.sideStreet) < d
+    const crossTraffic = (m, reach, point) => {
+      const volume = road.near(m).urban
+      if (volume < 0.14 && rand(m + 500) > 0.38) return
+      for (let dir of [-1, 1]) {
+        const k = m * 31 + dir
+        const choices = [
+          'white-delivery-van',
+          'black-suv',
+          'silver-sedan-car',
+          'compact-pickup-truck',
+          'red-sports-car',
+        ]
+        const id = Math.floor(rand(k) * choices.length)
+        this.lanes.push({
+          key: choices[id],
+          length: [5.52, 4.78, 4.61, 5.2, 4.52][id],
+          m,
+          dir,
+          point,
+          reach,
+          speed: 9.5 + rand(k + 3) * 6,
+          phase: rand(k + 7),
+          volume,
+        })
+      }
+    }
+    construction(root, road, local, spans, s, end, {
+      Surface,
+      mesh,
+      box,
+      steel,
+      lamps,
+      grassMap,
+      water,
+      dark,
+      signMaterial,
+      crossTraffic,
+    })
     const stops = road.stops.filter((o) => !onSpan(o.s, 18) && o.s >= s - 65 && o.s < end + 65)
     const crossings = road.junctions.filter((j) => !onSpan(j[0], 65) && j[0] >= s - 70 && j[0] < end + 100)
-    const bitumen = new Surface(),
+    const grass = new Surface(),
+      lawns = new Surface(),
+      plaza = new Surface(),
+      bitumen = new Surface(),
       lines = new Surface(),
       yellow = new Surface(),
       ground = new Surface(),
       center = new Surface(),
+      curb = new Surface(),
       verge = new Surface(),
       coast = new Surface(),
       leaf = new Surface(),
       banks = new Surface()
-    const { urban, alpine, field, desert, evergreen, coast: shore, highway } = region
-    const city = urban > 0.35,
-      coastSide = region.lon < -117 ? 1 : -1
-    const amp = city ? 0.25 : alpine ? 12 : field ? 0.55 : desert ? 4 : 3
-    const relief = (m, side, x) =>
-      Math.max(
-        -9,
-        (Math.sin(m * 0.023 + side * 4) + Math.sin(m * 0.013 - side * 2) * 0.65 + 1) *
-          amp *
-          0.7 *
-          clamp((x - 21) / 54) +
-          (x > 50 ? (road.terrain(m, side > 0 ? 1 : 2) - road.terrain(m)) * 0.05 * clamp((x - 50) / 95) : 0),
-      ) - 0.16
+    const { alpine, desert, evergreen, highway } = region
+    const relief = (m, side, x) => {
+      const z = zone(side)
+      const amp = z.street ? 0.12 : z.farm ? 0.5 : alpine ? 12 : desert ? 4 : 2.1
+      const start = z.street || z.kind === 'edge' ? 72 : z.farm ? 90 : 21
+      return (
+        Math.max(
+          -9,
+          ((Math.sin(m * 0.023 + side * 4) + Math.sin(m * 0.013 - side * 2) * 0.65 + 1) * amp * 0.7 +
+            (road.terrain(m, side > 0 ? 1 : 2) - road.terrain(m)) * 0.033 * clamp((x - 50) / 95)) *
+            clamp((x - start) / 54),
+        ) -
+        0.12 -
+        road.lift(m) * clamp((x - 16) / 24)
+      )
+    }
     const info = (m) => {
       const p = road.point(m),
         r = road.at(m),
@@ -485,8 +359,29 @@ class Chunk {
       }
       strip(bitumen, -a.edge - 2, a.edge + (a.service ? 7 : 2), 0, -b.edge - 2, b.edge + (b.service ? 7 : 2), 0, 5)
       const span = onSpan(m + 1.5, 1.49)
-      const junction = stops.some((o) => o.type !== 'service' && Math.abs(m + 1 - o.s) < 5)
-      if (a.r.highway && !junction) strip(center, -1.57, 1.57, 0.025)
+      const junction = onStreet(m + 1.5, 5) || stops.some((o) => o.type !== 'service' && Math.abs(m + 1 - o.s) < 5)
+      if (a.r.highway && !junction) {
+        strip(center, -1.57, 1.57, 0.025)
+        // Sloped concrete median and reflective road studs.
+        const edge = (x, h, X, H, surface = center) =>
+          surface.panel(
+            local(a.p, x, h),
+            local(a.p, X, H),
+            local(b.p, X, H),
+            local(b.p, x, h),
+            x,
+            (m - s) / 6,
+            X,
+            (m - s + 3) / 6,
+          )
+        for (const side of [-1, 1]) {
+          edge(side * 0.49, 0.01, side * 0.28, 0.35)
+          edge(side * 0.28, 0.35, side * 0.2, 0.87)
+          edge(side * 0.49, 0.03, side * 0.85, 0.032, curb)
+          if (m % 12 === 0) edge(side * 0.239, 0.71, side * 0.222, 0.82, yellow)
+        }
+        strip(center, -0.2, 0.2, 0.87)
+      }
       for (let side of [-1, 1]) {
         const A = a.edge,
           B = b.edge
@@ -507,20 +402,34 @@ class Chunk {
           strip(yellow, y - 0.063, y + 0.063, 0.032)
         }
         if (span) continue
-        const dip = side === coastSide && shore && !city
+        const z = zone(side),
+          dip = z.water
         let prev = side * (A + 1.96),
           next = side * (B + 1.96),
           ph = -0.05,
           nh = -0.05
-        if (city && !a.service && !junction)
+        if (z.street && !a.r.highway && !a.service && !junction && !road.underpassAt(m, 15)) {
           strip(verge, side * (A + 2), side * (A + 5.5), 0.09, side * (B + 2), side * (B + 5.5))
+          const Y = (p, x, h) => local(p, side * (x + 1.99), h)
+          curb.panel(Y(a.p, A, -0.06), Y(a.p, A, 0.1), Y(b.p, B, 0.1), Y(b.p, B, -0.06), 0, 0, 1, 1)
+          strip(center, side * (A + 1.96), side * (A + 2.11), 0.105, side * (B + 1.96), side * (B + 2.11))
+        }
         const kh = Math.min(1, 1 / (Math.abs(a.r.curve) * 55 + 0.01))
         for (let width of [7, 18, 38, 75, 162]) {
           const xx = (A + 2 + width * kh) * side,
             xx2 = (B + 2 + width * kh) * side
           const h = dip ? -Math.min(10, width * 0.14) : relief(m, side, Math.abs(xx)),
             h2 = dip ? -Math.min(10, width * 0.14) : relief(m + 3, side, Math.abs(xx2))
-          const dest = alpine && width > 38 ? banks : ground
+          const crop = z.farm && width > 7
+          const dest = crop
+            ? grass
+            : z.urban && (!a.r.highway || width > 38)
+              ? plaza
+              : (z.street || z.kind === 'edge' || (z.farm && width <= 7)) && !desert
+                ? lawns
+                : alpine && !z.street && width > 38
+                  ? banks
+                  : ground
           dest.panel(
             local(a.p, prev, ph),
             local(a.p, xx, h),
@@ -530,6 +439,7 @@ class Chunk {
             (m - s) / 10,
             xx / 10,
             (m + 3 - s) / 10,
+            crop ? cropTone(m, side) : undefined,
           )
           prev = xx
           next = xx2
@@ -547,8 +457,14 @@ class Chunk {
     lines.finish(root, paint)
     yellow.finish(root, stripe)
     center.finish(root, pale)
-    verge.finish(root, pale)
-    ground.finish(root, grassMap[desert ? 'dry_ground_rocks' : field && !city ? 'withered_grass' : 'grass_ground'])
+    verge.finish(root, paving)
+    curb.finish(root, dark)
+    plaza.finish(root, paving)
+    lawns.finish(root, turf)
+    ground.finish(
+      root,
+      grassMap[desert ? 'dry_ground_rocks' : plan.sides.every((z) => z.farm) ? 'withered_grass' : 'grass_ground'],
+    )
     banks.finish(root, grassMap.rock_face)
     coast.finish(root, water)
     const billboard = (a, x, h, size, tile, w = size, tint = [1, 1, 1]) => {
@@ -579,53 +495,79 @@ class Chunk {
     }
     const blocked = (m) =>
       onSpan(m, 21) ||
+      onStreet(m, 12) ||
+      road.underpassAt(m, 32) ||
       stops.some((o) => Math.abs(m - o.s) < (o.type === 'service' ? 38 : 13)) ||
       crossings.some(([k, , kind]) => Math.abs(m - k) < 16 && kind !== 'lanes')
+    streetscape({
+      root,
+      Surface,
+      loc,
+      add,
+      road,
+      s,
+      end,
+      index,
+      plan,
+      blocked,
+      relief,
+      onSpan,
+      overhead,
+      grass,
+      quality: sim.settings.quality,
+    })
     for (let side of [-1, 1]) {
-      const sea = side === coastSide && shore && !city
+      const z = zone(side),
+        sea = z.water,
+        city = z.street,
+        field = z.farm
+      const occupied = (m, x, pad) =>
+        plan.lots.some(
+          (l) => l.side === side && Math.abs(l.x - x) < l.radius + pad && Math.abs(l.m - m) < l.radius + pad,
+        )
       for (let j = 0; j < 5; j++) {
         let m = s + 14 + j * 30,
           h = rand(index * 51 + j * 3 + side),
           r = road.at(m)
-        if (sea || blocked(m)) continue
-        if (city || h < urban + 0.04) {
-          let tall = urban > 0.7 && r.town[3] > 75000
-          const names = tall
-            ? [
-                'glass-office-building',
-                'modern-apartment-building',
-                'glass-skyscraper-tower',
-                'downtown-storefront-row',
-                'corner-cafe-building',
-              ]
-            : field
-              ? ['red-wooden-barn', 'house-with-garage', 'suburban-family-house', 'wooden-water-tower']
-              : [
-                  'house-with-garage',
-                  'suburban-family-house',
-                  'corner-cafe-building',
-                  'roadside-motel',
-                  'modern-apartment-building',
-                ]
-          let key = names[Math.floor(rand(j + index * 31 + side * 5) * names.length)]
-          add(key, m, side * (r.edge + 18 + h * 4), tall ? 19 : 15, (-side * pi) / 2, 'foot', -0.35)
-          if (city && h > 0.42 && j !== 0)
-            add('tree_small_02', m - 9, side * (r.edge + 6.8), 5.9 + h * 2, h * 5, 'y', -0.2)
-          if (tall)
-            for (let k = 0; k < 3; k++)
-              billboard(
-                m + 9 * k,
-                side * (55 + k * 20),
-                -2,
-                30 + rand(m + k * 2) * 83,
-                rand(m + k) > 0.5 ? 12 : 13,
-              )
-        } else if ((alpine && h > 0.33) || (desert && h > 0.78))
+        if (sea || blocked(m) || occupied(m, r.edge + 8, 5)) continue
+        if (city) {
+          if (!r.highway && !z.urban && h < 0.42 && !occupied(m, r.edge + 8, 2))
+            add('tree_small_02', m, side * (r.edge + 7.9), 5.9 + rand(m * 7) * 3, h * 8, 'y', -0.17)
+          if (!z.urban && z.kind !== 'industry' && h < 0.36 && r.highway)
+            add('tree_small_02', m, side * (r.edge + 9), 5 + h * 11, h * 7, 'y', -0.22)
+          continue
+        }
+        if ((alpine && h > 0.33) || (desert && h > 0.78 && !field))
           add('rock_face_01', m, side * (r.edge + 18 + h * 13), 6 + 11 * rand(m + side), h * 4, 'foot', -1)
-        else if (h < 0.51 && !field && !desert)
+        else if (h < 0.1 + z.trees * 0.56 && !field && !desert)
           add(evergreen ? 'pine_tree_01' : 'tree_small_02', m, side * (r.edge + 7), 7 + h * 12, h * 9, 'y', -0.22)
-        else if (h > 0.68)
+        else if (h > 0.77)
           add(desert ? 'rock_09' : 'shrub_02', m, side * (r.edge + 5.8), 0.7 + h * 1.5, h * 6, 'foot', -0.22)
+      }
+      if (city && z.street && !sea) {
+        if (highway)
+          for (let i = 0; i < 17; i++) {
+            const k = index * 4799 + i * 663 + side,
+              m = s + 4 + i * 8.65,
+              x = road.at(m).edge + 7 + rand(k + 239) * 4
+            if (blocked(m) || occupied(m, x, 2) || rand(k + 12) < 0.16) continue
+            const h = relief(m, side, x) - 0.13
+            const tall = rand(k + 17) > 0.68
+            billboard(
+              m,
+              side * x,
+              h,
+              tall ? 6 + rand(k) * 5 : 1.7 + rand(k) * 1.33,
+              tall ? (rand(k + 18) > 0.6 ? 3 : 2) : 7,
+              tall ? 7 : 3.7,
+            )
+          }
+        for (let j = 0; j < 8; j++) {
+          const m = s + 12 + j * 19,
+            edge = road.at(m).edge
+          if (blocked(m) || occupied(m, edge + 9, 2)) continue
+          if (!z.urban && rand(m + side) < 0.38) billboard(m, side * (edge + 8.6), -0.21, 2.4, 7, 3.4)
+        }
       }
       if (!sea && !city)
         for (let j = 0; j < 112; j++) {
@@ -644,18 +586,27 @@ class Chunk {
             )
         }
       if (!sea)
-        for (let j = 0; j < (city ? 22 : field ? 39 : desert ? 85 : 178); j++) {
+        for (let j = 0; j < (city ? (z.urban ? 9 : 60) : field ? 20 : desert ? 74 : 24 + z.trees * 169); j++) {
           const key = index * 8347 + side * 250 + j,
             m = s + rand(key) * 150,
             t = rand(key + 303),
             r = road.at(m),
             x = r.edge + 4 + Math.pow(rand(key + 276), 1.5) * 100
-          if (onSpan(m, 14) || (x < 27 && (city || blocked(m)))) continue
+          if (
+            onSpan(m, 14) ||
+            road.underpassAt(m, 32) ||
+            onStreet(m, 11) ||
+            occupied(m, x, 6) ||
+            (x < 30 && (city || blocked(m))) ||
+            (city && x < (z.urban ? 104 : 50))
+          )
+            continue
           let size, id
-          if (desert) {
+          if (desert && !city && !field) {
             id = t > 0.966 && x > 35 ? 11 : t > 0.9 ? 5 : t > 0.49 ? 7 : 8
             size = id === 11 ? 12 + rand(key) * 11 : id === 5 ? 5 : 1.5
           } else if (field) {
+            if (x > 16 && x < 82) continue
             id = t > 0.9 ? 3 : t > 0.75 ? 6 : 9
             size = id === 3 ? 14 : id === 6 ? 3 : 1.2
           } else if (x < 15) {
@@ -676,13 +627,24 @@ class Chunk {
       for (let j = 0; j < 3; j++) {
         let m = s + j * 50 + 24,
           ed = road.at(m).edge
-        if (city && !blocked(m)) {
-          add('modern-led-street-light', m, side * (ed + 2.7), 7.3, (side * pi) / 2)
-          mesh(root, box, lamps, loc(m, side * (ed + 2.35), 7.05), 0.32, 0.18, 0.67)
-          if (side === 1 && j === 0) {
+        if (city && !blocked(m) && (!highway || j !== 1) && (z.kind !== 'homes' || (side < 0 && j !== 1))) {
+          add('modern-led-street-light', m, side * (ed + 3.65), 7.3, (side * pi) / 2)
+          mesh(root, box, lamps, loc(m, side * (ed + 3.3), 7.05), 0.32, 0.18, 0.67)
+          if (side === 1 && j === 0 && !highway && z.urban && rand(index + 1703) < 0.28) {
             add('bus-stop-shelter', m + 5, ed + 4.5, 3.9, -pi / 2, 'foot')
             this.peds.push([m, ed + 3.5])
           }
+        }
+        if (
+          city &&
+          !highway &&
+          z.urban &&
+          j === 1 &&
+          !blocked(m) &&
+          !blocked(m + 9) &&
+          rand(m + side * 61) > 0.5
+        ) {
+          this.peds.push([m, side * (ed + 4.3)])
         }
         if (!city && !blocked(m)) {
           mesh(root, box, pale, loc(m, side * (ed + 2.45), 0.49), 0.12, 1, 0.1, -road.point(m).a)
@@ -700,7 +662,9 @@ class Chunk {
         mesh(root, box, stripe, loc(m, side * (e + 27), 0.008), 53, 0.018, 0.12, ang)
       }
     }
+    if (plan.sideStreet !== null) cross(plan.sideStreet)
     for (let [from, to, kind, name] of spans) {
+      if (kind === 'viaduct') continue
       const m = from - 58
       if (m >= s && m < end && !blocked(m))
         sign(
@@ -763,7 +727,14 @@ class Chunk {
       } else sign(s + 40, e.edge + 3.4, 'SPEED LIMIT', String(e.limit), '#fafafa', 1.3, 1.42, 2.3)
     }
     for (let [m, exit, kind, , name] of crossings) {
-      if (m < s || m >= end || stops.some((o) => Math.abs(m - o.s) < 35) || kind === 'lanes') continue
+      if (
+        m < s ||
+        m >= end ||
+        road.underpassAt(m, 35) ||
+        stops.some((o) => Math.abs(m - o.s) < 35) ||
+        kind === 'lanes'
+      )
+        continue
       const e = road.at(m)
       if (['exit', 'merge', 'fork'].includes(kind)) {
         const side = kind === 'merge' ? -1 : 1
@@ -791,10 +762,28 @@ class Chunk {
       this.detail.removeFromParent()
       this.detail = null
       this.walkers = []
+      this.localCars = []
+      this.ranges = []
     }
     if (!show || this.detail) return
     const group = (this.detail = new T.Group())
     this.root.add(group)
+    // Background traffic is constrained to grade-separated roads. Use the
+    // deck function for the height, camber and orientation in both directions.
+    for (const lane of this.lanes)
+      model(lane.key)
+        .then(({ parts, size }) => {
+          if (!this.active || this.detail !== group) return
+          const scale = lane.length / Math.max(size.z, size.x)
+          for (const { geo, mat } of parts) {
+            const item = new T.InstancedMesh(geo, mat, 4)
+            item.frustumCulled = false
+            item.count = 0
+            group.add(item)
+            this.localCars.push({ lane, item, scale })
+          }
+        })
+        .catch(console.warn)
     for (let key of new Set(this.specs.map((p) => p[0]))) {
       const specs = this.specs.filter((a) => a[0] === key)
       model(key)
@@ -802,16 +791,19 @@ class Chunk {
           if (!this.active || this.detail !== group) return
           for (let { geo, mat } of parts) {
             const batch = new T.InstancedMesh(geo, mat, specs.length)
-            specs.forEach(([, p, k, a, mode], i) => {
+            specs.forEach(([, p, k, a, mode, tint, stretch], i) => {
               let sc = k / (mode === 'y' ? size.y : Math.max(size.x, size.z))
-              if (mode === 'foot' && sc * size.y > 68) sc = 68 / size.y
+              if (mode === 'foot' && sc * size.y > 129) sc = 129 / size.y
               const matrix = new T.Matrix4()
                 .makeRotationY(a)
-                .scale(new V(sc, sc, sc))
+                .scale(new V(sc, sc * stretch, sc))
                 .setPosition(p)
               batch.setMatrixAt(i, matrix)
+              if (tint !== 0xffffff) batch.setColorAt(i, new T.Color(tint))
             })
             batch.castShadow = batch.receiveShadow = true
+            const maxSize = Math.max(...specs.map((x) => x[2]))
+            if (maxSize < 10) this.ranges.push({ batch, limit: maxSize < 2.4 ? 142 : maxSize < 6 ? 217 : 300 })
             group.add(batch)
           }
         })
@@ -819,7 +811,9 @@ class Chunk {
     }
     for (let [s, x] of this.peds) {
       for (let i = 0; i < Math.ceil(density * 3); i++) {
-        model(i % 2 ? 'crowd_spectator_woman_pink_tshirt' : 'crowd_spectator_man_blue_tshirt').then((g) => {
+        model(
+          (i + Math.floor(s / 53)) % 2 ? 'crowd_spectator_woman_pink_tshirt' : 'crowd_spectator_man_blue_tshirt',
+        ).then((g) => {
           if (!this.active || this.detail !== group) return
           const object = clone(g.scene),
             mixer = new T.AnimationMixer(object),
@@ -835,6 +829,33 @@ class Chunk {
     }
   }
   update(sim, dt) {
+    const distance = Math.abs(this.index * 150 + 75 - sim.car.s)
+    const eco = sim.settings.quality === 'Eco'
+    for (const { batch, limit } of this.ranges) batch.visible = distance < limit * (eco ? 0.77 : 1) + 65
+    for (const { lane, item, scale } of this.localCars) {
+      const { speed, reach, phase, dir, point, m, volume } = lane
+      const density = sim.settings.density ?? 0.5,
+        dt = (sim.time * speed) / (reach * 2)
+      const count = (item.count =
+        density > 0 && Math.abs(m - sim.car.s) < (eco ? 215 : 365)
+          ? Math.min(eco ? 2 : 4, Math.ceil(density * (1 + volume * 3.4)))
+          : 0)
+      if (!count) continue
+      const matrix = new T.Matrix4(),
+        quat = new T.Quaternion(),
+        size = new V(scale, scale, scale)
+      for (let i = 0; i < count; i++) {
+        const x = dir * reach * (2 * ((dt + phase + i / count) % 1) - 1)
+        const p = point(x, dir),
+          toward = point(x + dir, dir)
+            .sub(p)
+            .normalize()
+        // Keep the vehicle's local up axis vertical while following grades.
+        quat.setFromEuler(new T.Euler(-Math.asin(toward.y), Math.atan2(toward.x, toward.z), 0, 'YXZ'))
+        item.setMatrixAt(i, matrix.compose(p, quat, size))
+      }
+      item.instanceMatrix.needsUpdate = true
+    }
     for (let { stop, lenses } of this.signals) {
       const state = sim.light(stop)
       lenses.forEach((light, i) =>
@@ -844,6 +865,8 @@ class Chunk {
       )
     }
     for (let w of this.walkers) {
+      w.object.visible = Math.abs(w.s - sim.car.s) < (eco ? 100 : 162)
+      if (!w.object.visible) continue
       let phase = (sim.time * 1.2 + w.phase) % 32,
         k = phase < 16 ? phase : 32 - phase,
         p = sim.road.point(w.s + k - 8, w.x)
@@ -941,22 +964,25 @@ export class World {
       )
       c.update(sim, dt)
     }
+    districtLight(weather.night, weather.cover)
     const m = reg.desert ? grassMap.dry_ground_rocks : reg.field ? grassMap.withered_grass : grassMap.grass_ground
     water.normalMap.offset.set(sim.time * 0.008, sim.time * 0.016)
     this.basin.material = m
     this.hillMat.map = (reg.alpine || reg.desert ? grassMap.rock_face : m).map
     this.hillMat.fog = weather.mist > 0.2 || weather.dust > 0.2
+    const flatCountry = reg.field || reg.coast || reg.prairie || reg.state === 'IL' || reg.state === 'IN'
     this.hills.scale.y = mix(
       this.hills.scale.y,
       reg.alpine
         ? 1.1 + clamp(reg.relief / 390)
         : reg.desert
           ? 0.81
-          : reg.field
-            ? 0.14
-            : 0.3 + clamp(reg.relief / 390),
-      dt === 0 ? 1 : Math.min(1, 0.015 + dt * 0.73),
+          : flatCountry
+            ? 0.048 + clamp(reg.relief / 840, 0, 0.18)
+            : 0.16 + clamp(reg.relief / 390),
+      !this.placed || dt === 0 ? 1 : Math.min(1, 0.015 + dt * 0.73),
     )
+    this.placed = true
     this.hills.position.y = -22 + 21 * this.hills.scale.y
     const white = reg.tunnel ? 0 : weather.cover,
       wet = reg.tunnel ? 0 : weather.wet
@@ -971,6 +997,10 @@ export class World {
       .multiplyScalar(1 - 0.41 * wet)
       .lerp(new T.Color(0xffffff), white)
     paint.color.set(0xfff8e8).multiplyScalar(1 - 0.35 * wet)
+    turf.color
+      .setRGB(0.65, 1.24, 0.62)
+      .lerp(new T.Color(0xffffff), white)
+      .multiplyScalar(1 + white * 2.2)
     for (let mat of Object.values(grassMap)) mat.color.setScalar(0.9 + white * 2.1)
     plants.emissiveIntensity = 1 - weather.night * 0.97
     for (let mat of nightGlass) mat.emissiveIntensity = 0.02 + weather.night * 0.53
