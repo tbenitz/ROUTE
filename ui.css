@@ -1,0 +1,982 @@
+@font-face {
+  font-family: Tall;
+  src: url(assets/tall.woff2);
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: DM;
+  src: url(assets/dm.woff2);
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --gold: #ffbe47;
+  --muted: #b2bbc1;
+  --gap: 5.15vw;
+  --ink: #101315;
+  --frost: rgba(16, 21, 23, 0.83);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #13191b;
+  font:
+    15px DM,
+    Arial,
+    sans-serif;
+  color: #fffdf7;
+  overflow: hidden;
+  user-select: none;
+}
+[hidden] {
+  display: none !important;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition:
+    color 0.18s,
+    background-color 0.18s,
+    border-color 0.18s,
+    transform 0.18s;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+button:hover:enabled {
+  color: var(--gold);
+}
+button:active:enabled {
+  transform: scale(0.98);
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+i {
+  display: inline-flex;
+  font-style: normal;
+  align-items: center;
+}
+i svg,
+.symbol {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.icon {
+  width: 42px;
+  height: 42px;
+}
+#screen,
+#wind,
+#land,
+#home,
+#game,
+#overlay,
+#loading {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#land {
+  background:
+    linear-gradient(90deg, rgba(9, 14, 18, 0.87), rgba(13, 16, 17, 0.56) 27%, transparent 65%),
+    linear-gradient(
+      180deg,
+      rgba(7, 10, 13, 0.74),
+      transparent 27%,
+      transparent 47%,
+      rgba(6, 9, 11, 0.22) 60%,
+      #0b0f12 92%
+    ),
+    url(assets/open-road.webp) center/cover;
+}
+#home {
+  background: linear-gradient(0deg, #0b0f12 2%, rgba(11, 15, 18, 0.38) 20%, transparent 35%);
+  pointer-events: none;
+}
+#home button,
+#home a {
+  pointer-events: auto;
+}
+header,
+nav,
+.actions,
+.meta,
+.brand,
+.flexline,
+.railtitle,
+#attribution,
+#game .bar,
+#hud,
+.drivekeys,
+#cap,
+.row,
+.tools,
+.eyebrow,
+#ends,
+#navbox {
+  display: flex;
+  align-items: center;
+}
+header {
+  position: absolute;
+  top: 4.3vh;
+  left: var(--gap);
+  right: var(--gap);
+  justify-content: space-between;
+}
+.brand {
+  font:
+    800 37px/1 Tall,
+    sans-serif;
+  letter-spacing: 1.5px;
+  transform: skew(-9deg);
+  gap: 10px;
+}
+.brand img {
+  width: 38px;
+  height: 34px;
+}
+nav {
+  gap: 2.4vw;
+  text-shadow: 0 1px 16px #000;
+}
+nav button {
+  font-size: 14px;
+  text-shadow: 0 1px 10px #0005;
+  min-height: 38px;
+}
+nav .icon {
+  border: 1px solid #ffffff48;
+  border-radius: 50%;
+  background: #14191a24;
+}
+#intro {
+  position: absolute;
+  top: 44.5%;
+  left: var(--gap);
+  transform: translateY(-50%);
+  text-shadow: 0 2px 20px #0b0f123b;
+}
+.eyebrow,
+.railtitle > span,
+.label {
+  font-size: 12px;
+  letter-spacing: 2.7px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.eyebrow {
+  color: var(--gold);
+  gap: 13px;
+}
+.eyebrow b {
+  height: 3px;
+  width: 37px;
+  background: var(--gold);
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font:
+    800 clamp(82px, min(10.3vw, 16.6vh), 177px)/0.99 Tall,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -0.018em;
+  margin: 1vh 0 2.3vh -0.035em;
+}
+#ends {
+  gap: 15px;
+  font-size: clamp(17px, 1.57vw, 28px);
+  letter-spacing: -0.5px;
+}
+#ends svg {
+  width: 27px;
+  color: var(--gold);
+}
+.meta {
+  gap: 14px;
+  color: #edeae3;
+  margin: 1.9vh 0 4.6vh;
+  font-size: 14px;
+}
+.meta span {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.meta i svg {
+  width: 17px;
+  height: 17px;
+  color: #d4d5d2;
+}
+.meta em {
+  height: 13px;
+  width: 1px;
+  background: #ffffff56;
+}
+.actions {
+  gap: 13px;
+}
+.actions button,
+.button,
+button.primary {
+  border: 1px solid #ffffff62;
+  background: rgba(18, 22, 24, 0.61);
+  border-radius: 8px;
+  font-weight: 700;
+  padding: 0 23px;
+  height: clamp(46px, 6.7vh, 62px);
+}
+button.primary {
+  background: var(--gold);
+  color: #161718;
+  border-color: var(--gold);
+}
+button.primary:hover:enabled {
+  background: #ffd174;
+  color: #030303;
+  border-color: #ffd174;
+}
+.actions .primary {
+  padding: 0 30px;
+  box-shadow: 0 6px 23px #0003;
+}
+#garage {
+  position: absolute;
+  left: 68.4%;
+  transform: translateX(-50%);
+  bottom: 24.4vh;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #0d1014a6;
+  backdrop-filter: blur(15px);
+  border-radius: 28px;
+  padding: 4px;
+  border: 1px solid #ffffff32;
+}
+#garage button {
+  height: 33px;
+  min-width: 34px;
+  font-size: 14px;
+}
+#garage button:not(#vehicle) {
+  border-radius: 50%;
+  background: #ffffff17;
+}
+#garage button:not(#vehicle):hover {
+  background: #ffffff39;
+}
+#vehicle {
+  min-width: 135px !important;
+  gap: 8px;
+}
+footer {
+  position: absolute;
+  left: var(--gap);
+  right: var(--gap);
+  bottom: 2.15vh;
+}
+.railtitle {
+  gap: 20px;
+  margin-bottom: 1.7vh;
+}
+.railtitle > span {
+  font-size: 11px;
+  letter-spacing: 2.3px;
+}
+.railtitle div {
+  background: #ffffff38;
+  height: 1px;
+  flex: 1;
+}
+.railtitle button {
+  font-size: 13px;
+}
+.railtitle svg {
+  width: 16px;
+}
+#rail {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.8vw;
+}
+#rail button {
+  background: #202427c4;
+  border: 1px solid #ffffff27;
+  border-radius: 8px;
+  gap: clamp(8px, 1.15vw, 24px);
+  padding: 0 6px;
+  height: clamp(64px, 9.3vh, 104px);
+}
+#rail button.active {
+  background: #54412685;
+  color: var(--gold);
+  border: 1.6px solid var(--gold);
+}
+#rail button:hover {
+  background: #404244b0;
+  border-color: #ffcf77;
+}
+#rail button span {
+  text-align: left;
+  font-size: clamp(14px, 1.22vw, 21px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+small,
+#rail button small {
+  font-size: 12px;
+  display: block;
+  letter-spacing: 0.1px;
+  font-weight: 400;
+  color: #c4cacf;
+  margin-top: 4px;
+}
+.shield {
+  height: clamp(35px, 3.2vw, 54px);
+  width: clamp(34px, 3.13vw, 52px);
+  flex-shrink: 0;
+}
+#attribution {
+  margin-top: 1.9vh;
+  color: #959da1;
+  font-size: 11px;
+  justify-content: space-between;
+}
+a {
+  color: inherit;
+  text-underline-offset: 2px;
+}
+#game {
+  pointer-events: none;
+}
+#game button {
+  pointer-events: auto;
+}
+#game .bar,
+#hud {
+  position: absolute;
+  left: 2vw;
+  right: 2vw;
+  gap: 8px;
+}
+#game .bar {
+  top: 2.7vh;
+  align-items: flex-start;
+}
+#hud {
+  bottom: 3.6vh;
+  align-items: flex-end;
+}
+#game .bar button,
+#speedbox,
+.drivekeys,
+#onAir,
+#status {
+  background: var(--frost);
+  border: 1px solid #ffffff29;
+  border-radius: 10px;
+  box-shadow: 0 4px 18px #0002;
+  backdrop-filter: blur(12px);
+}
+#game .bar .icon,
+#outside {
+  height: 44px;
+}
+#outside {
+  padding: 0 15px;
+  font-size: 13px;
+}
+#navbox {
+  padding: 12px 19px 13px 14px;
+  text-align: left;
+  gap: 15px;
+}
+#navbox .shield {
+  width: 36px;
+  height: 38px;
+}
+#navbox strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.flex {
+  flex: 1;
+}
+#speedbox {
+  padding: 11px 17px;
+  min-width: 180px;
+}
+#mph {
+  font: 800 54px/0.97 Tall;
+  font-variant-numeric: tabular-nums;
+  min-width: 57px;
+}
+.flexline {
+  gap: 10px;
+  font-size: 11px;
+}
+#gear {
+  font-weight: bold;
+  font-size: 17px;
+  color: var(--gold);
+}
+#limit {
+  border: 2px solid #121416;
+  outline: 2px solid #fff;
+  background: #fff;
+  color: #111;
+  text-align: center;
+  border-radius: 3px;
+  margin-left: auto;
+  font: 700 9px Arial;
+  padding: 2px;
+}
+#limit b {
+  font-size: 21px;
+  display: block;
+  line-height: 1;
+}
+#lamps:empty {
+  display: none;
+}
+#lamps {
+  color: var(--gold);
+  font-size: 11px;
+}
+#fuelrow {
+  margin-top: 8px;
+  gap: 6px;
+}
+#fuelrow svg {
+  width: 15px;
+  height: 15px;
+}
+meter {
+  width: 62px;
+  height: 10px;
+}
+#odometer {
+  margin-left: auto;
+  color: #d9dddd;
+}
+.drivekeys {
+  display: flex;
+  padding: 5px;
+  gap: 2px;
+}
+.drivekeys button {
+  font-size: 13px;
+  border-radius: 6px;
+  height: 40px;
+  padding: 0 12px;
+  gap: 8px;
+}
+.drivekeys button:hover {
+  background: #ffffff19;
+}
+#fsd.on {
+  color: #95f4d2;
+  background: #12715670;
+}
+kbd {
+  border-radius: 4px;
+  padding: 3px 6px;
+  border: 1px solid #ffffff47;
+  font: 600 11px DM;
+  display: inline-block;
+  background: #ffffff0c;
+}
+#status {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 3vh;
+  padding: 9px 16px;
+  font-size: 13px;
+}
+#status:empty {
+  display: none;
+}
+#onAir {
+  font-size: 12px;
+  padding: 8px 14px;
+  max-width: 260px;
+  margin: 0 0 7px auto;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+  text-overflow: ellipsis;
+}
+#progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: #13191baa;
+}
+#progress div {
+  background: var(--gold);
+  height: 100%;
+}
+#overlay,
+#loading {
+  display: grid;
+  place-items: center;
+  background: #080d11a6;
+  backdrop-filter: blur(11px);
+  z-index: 5;
+  touch-action: auto;
+}
+#panel {
+  background: #151b1f;
+  border: 1px solid #ffffff28;
+  width: min(700px, 95vw);
+  max-height: 93vh;
+  overflow: auto;
+  border-radius: 17px;
+  box-shadow: 0 30px 70px #0005;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#cap {
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #151b1f;
+  padding: 17px 25px;
+  border-bottom: 1px solid #ffffff16;
+}
+#content,
+#music {
+  padding: 21px 26px 26px;
+}
+h2 {
+  font: 800 33px/1 Tall;
+  text-transform: uppercase;
+}
+h3 {
+  font-size: 15px;
+  letter-spacing: 0.15px;
+}
+p {
+  line-height: 1.6;
+  margin: 10px 0;
+  color: #c5cbd0;
+  font-size: 14px;
+}
+#cap .icon {
+  border-radius: 50%;
+  background: #ffffff0e;
+  width: 34px;
+  height: 34px;
+}
+.tools {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px 0 0;
+}
+.tools button,
+.button,
+.tabs button {
+  height: 42px !important;
+  font-size: 14px;
+  padding: 0 16px;
+  border-radius: 7px;
+}
+.button,
+.tabs button {
+  background: #ffffff0c;
+  border: 1px solid #ffffff23;
+}
+.row {
+  padding: 12px 0;
+  border-bottom: 1px solid #ffffff12;
+  gap: 12px;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.row span:nth-child(1) {
+  flex: 1;
+}
+.row output {
+  color: var(--gold);
+  width: 64px;
+  text-align: right;
+}
+.tabs {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.tabs button.active,
+button.active {
+  background: #ffbe4722;
+  color: var(--gold);
+  border-color: #ffbe4777;
+}
+select,
+input[type='text'],
+input[type='search'],
+input[type='number'] {
+  background: #242c31;
+  border: 1px solid #ffffff25;
+  padding: 8px 12px;
+  border-radius: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+input[type='range'] {
+  width: 36%;
+  accent-color: var(--gold);
+}
+input[type='checkbox'] {
+  accent-color: var(--gold);
+  height: 18px;
+  width: 18px;
+}
+.map {
+  position: relative;
+  background: #10161a url(assets/states.svg) center/100% 100% no-repeat;
+  aspect-ratio: 620/280;
+  border-radius: 9px;
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.map svg {
+  width: 100%;
+  height: 100%;
+}
+.pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.pair label {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pair select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  color: white;
+  font-size: 14px;
+}
+#panel .muted {
+  font-size: 12px;
+  color: var(--muted);
+}
+#loading {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: #101417eb;
+  gap: 22px;
+}
+progress {
+  width: 270px;
+  height: 6px;
+  accent-color: var(--gold);
+}
+#toast {
+  position: fixed;
+  bottom: 18vh;
+  max-width: 88vw;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  font-size: 14px;
+  pointer-events: none;
+  padding: 12px 20px;
+  background: #11171bf2;
+  border-radius: 10px;
+  box-shadow: 0 4px 18px #0004;
+  text-align: center;
+  border: 1px solid #ffffff26;
+}
+@media (max-width: 1020px) {
+  :root {
+    --gap: 3.5vw;
+  }
+  #rail button {
+    gap: 6px;
+  }
+  nav {
+    gap: 16px;
+  }
+  #rail button small {
+    font-size: 10px;
+  }
+  .shield {
+    width: 29px;
+  }
+  .meta {
+    gap: 9px;
+  }
+  #garage {
+    bottom: 25.3vh;
+  }
+  #status {
+    top: 15vh;
+  }
+  .actions button,
+  .actions .primary {
+    padding: 0 18px;
+  }
+  .drivekeys button {
+    padding: 0 8px;
+  }
+}
+@media (max-height: 650px) and (min-width: 761px) {
+  #garage {
+    bottom: 28vh;
+  }
+  #intro {
+    top: 41.5%;
+  }
+  .railtitle {
+    margin-bottom: 6px;
+  }
+  header {
+    top: 2.5vh;
+  }
+  .meta {
+    margin: 9px 0 17px;
+  }
+  #rail button {
+    height: 54px;
+  }
+  h1 {
+    font-size: 14vh;
+  }
+  #attribution {
+    margin-top: 5px;
+  }
+}
+@media (max-width: 760px) {
+  #intro {
+    top: 24%;
+    left: 5vw;
+  }
+  .brand {
+    font-size: 27px;
+  }
+  .brand img {
+    width: 25px;
+  }
+  header {
+    top: 2vh;
+  }
+  nav {
+    gap: 12px;
+  }
+  nav button {
+    font-size: 0;
+    gap: 0;
+  }
+  .icon,
+  nav .icon {
+    height: 33px;
+    width: 33px;
+  }
+  .eyebrow {
+    font-size: 10px;
+  }
+  h1 {
+    font-size: clamp(47px, 8vh, 80px);
+    margin: 6px 0 9px;
+  }
+  #ends {
+    font-size: 16px;
+    gap: 8px;
+  }
+  .meta {
+    margin: 9px 0 14px;
+    font-size: 12px;
+  }
+  .actions button,
+  .actions .primary {
+    height: 40px;
+    font-size: 13px;
+    padding: 0 13px;
+  }
+  #rail {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+  #rail button {
+    height: 49px;
+  }
+  #rail button span {
+    font-size: 11px;
+  }
+  #rail button small {
+    display: none;
+  }
+  .shield {
+    width: 22px;
+  }
+  #garage {
+    left: 50%;
+    bottom: 28vh;
+  }
+  .railtitle {
+    margin-bottom: 7px;
+  }
+  #attribution {
+    font-size: 8px;
+  }
+  #status {
+    top: 13vh;
+  }
+  #navbox {
+    padding: 8px;
+  }
+  #navbox .shield {
+    display: none;
+  }
+  #outside {
+    display: none;
+  }
+  #game .bar {
+    gap: 4px;
+  }
+  #hud {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  #speedbox {
+    min-width: 145px;
+  }
+  #stack {
+    margin-left: auto;
+  }
+  .drivekeys button {
+    font-size: 12px;
+  }
+  .tabs {
+    flex-wrap: wrap;
+  }
+  .tabs button {
+    height: 35px !important;
+    padding: 0 10px;
+  }
+  #content,
+  #music {
+    padding: 16px;
+  }
+  #garage button {
+    height: 29px;
+  }
+  .actions {
+    gap: 8px;
+  }
+  .pair {
+    flex-wrap: wrap;
+  }
+  .row {
+    font-size: 13px;
+  }
+}
+#itinerary .map {
+  max-width: min(100%, 78vh);
+  margin: 0 auto 10px;
+}
+#itinerary.withChoice .map {
+  max-width: min(100%, 65vh);
+}
+#panel:has(#itinerary) .tools {
+  position: sticky;
+  bottom: 0;
+  background: #151b1f;
+  padding: 9px 0;
+  margin-top: 6px;
+}
+#panel:has(#itinerary) .muted {
+  margin: 3px 0;
+}
+#panel:has(#itinerary) .row {
+  padding: 9px 0;
+}
+#navbox {
+  max-width: 32vw;
+}
+#navbox span {
+  min-width: 0;
+}
+#navbox small,
+#navbox strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+}
+#home:has(~ #overlay:not([hidden])) {
+  pointer-events: none;
+}
+@media (max-height: 690px) {
+  #itinerary.withChoice .map {
+    max-width: min(100%, 54vh);
+  }
+  #panel:has(#itinerary) #cap {
+    padding: 10px 21px;
+  }
+  #panel:has(#itinerary) #content {
+    padding-top: 12px;
+  }
+  #panel:has(#itinerary) .row {
+    padding: 6px 0;
+  }
+}
+@media (max-width: 760px) {
+  #navbox {
+    max-width: 50vw;
+  }
+  #itinerary .map {
+    max-width: 100%;
+  }
+  #rail button {
+    min-width: 0;
+  }
+}

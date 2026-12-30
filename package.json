@@ -1,1 +1,9 @@
-{"name":"route-american-road-trip","private":true,"version":"1.0.0","type":"module","scripts":{"test":"node tests/controls.mjs && node tests/routes.mjs"}}
+{
+  "name": "route-american-road-trip",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/atlas.mjs && node tests/profile.mjs && node tests/controls.mjs && node tests/routes.mjs"
+  }
+}
