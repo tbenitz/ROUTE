@@ -57,3 +57,7 @@ The `.dem` files store little-endian signed 16-bit elevation samples in metres a
 Terrain Tiles was accessed on 2026-12-30 from [AWS Open Data](https://registry.opendata.aws/terrain-tiles/), using Mapzen Terrarium tiles at zoom 9. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data from the U.S. National Oceanic and Atmospheric Administration. Canadian terrain data contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). Full [terrain data acknowledgments](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 
 The planner uses the contiguous states from the U.S. Census Bureau’s cartographic boundary data via [US Atlas](https://github.com/topojson/us-atlas), rendered in a cylindrical projection.
+
+### Distant relief
+
+The same Mapzen Terrain Tiles attribution above applies to the zoom 8 Terrarium samples in `relief/`. Source RGB heights were converted to metres, sampled at 256 or 128 cells per tile, quantized at two metres, delta encoded and gzip compressed in independent tile records. The renderer streams nearby packs. The generated clearances, illustrated viaducts and inferred ramp layouts are simulation geometry.

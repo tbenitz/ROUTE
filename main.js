@@ -1,3 +1,5 @@
+import { checks, reviewHTML, streetMap } from './review.js'
+let scout = null
 import { district } from './districts.js'
 import { routes } from './data/index.js'
 import { VEHICLES, Sim, DEFAULTS } from './sim.js'
@@ -91,9 +93,11 @@ async function persist(explicit = false) {
     storageWarning = true
   }
   if (!d) return err()
-  stored.options = { ...opt, end: Infinity }
-  stored.vehicle = sim?.car.model ?? model
-  stored.last = meta.id
+  if (!scout) {
+    stored.options = { ...opt, end: Infinity }
+    stored.vehicle = sim?.car.model ?? model
+    stored.last = meta.id
+  }
   try {
     let t = d.transaction('garage', 'readwrite')
     t.onabort = err
@@ -107,6 +111,10 @@ async function persist(explicit = false) {
   }
 }
 function save(explicit = false) {
+  if (scout) {
+    if (explicit) notify('Test drive · checkpoint protected')
+    return
+  }
   if (!sim) return persist()
   const c = sim.car
   stored[meta.id] = {
@@ -139,7 +147,11 @@ function selectRoute(id) {
     : interstate
       ? 'Interstate highway'
       : 'U.S. highway'
-  $('title').textContent = interstate ? 'Interstate ' + id : id.startsWith('66') ? 'Route 66' : 'US Route ' + id
+  $('title').textContent = interstate
+    ? 'Interstate ' + id
+    : id.startsWith('66')
+      ? 'Route 66'
+      : 'US Route ' + id
   $('title').style.fontSize = interstate ? 'min(8.6vw,14vh)' : ''
   $('ends').innerHTML = place(meta.towns[0]) + icon('arrow') + place(meta.towns[to])
   $('stats').innerHTML =
@@ -374,12 +386,18 @@ function service() {
       (sim.canService()
         ? 'You can refuel or switch vehicles here.'
         : n
-          ? 'Next stop near ' + n.name + ' in ' + miles(n.s - c.s) + '. Auto drive can pull over and park for you.'
+          ? 'Next stop near ' +
+            n.name +
+            ' in ' +
+            miles(n.s - c.s) +
+            '. Auto drive can pull over and park for you.'
           : 'No further services before the destination.') +
       '</p><div class="tools">' +
       (sim.canService() || c.fuel < 0.01 ? button('fuel', 'Refuel', true) : '') +
       (sim.canService() ? button('cars', 'Switch vehicle') : '') +
-      (n || sim.stopTarget ? button('request', sim.stopTarget ? 'Cancel stop' : 'Pull over at next stop') : '') +
+      (n || sim.stopTarget
+        ? button('request', sim.stopTarget ? 'Cancel stop' : 'Pull over at next stop')
+        : '') +
       button('close', 'Back to drive') +
       '</div><p class="muted">Stop within 55 m of a service point to refuel. Automatic fuel stops are available in Settings.</p>',
   )
@@ -426,7 +444,8 @@ function select(k, title, values, labels = values) {
     '">' +
     values
       .map(
-        (v, i) => '<option value="' + v + '" ' + (opt[k] === v ? 'selected' : '') + '>' + labels[i] + '</option>',
+        (v, i) =>
+          '<option value="' + v + '" ' + (opt[k] === v ? 'selected' : '') + '>' + labels[i] + '</option>',
       )
       .join('') +
     '</select></label>'
@@ -488,7 +507,8 @@ function settings(tab = 'Drive') {
     '<div class="tabs">' +
       Object.keys(opts)
         .map(
-          (k) => '<button class="' + (tab === k ? 'active' : '') + '" data-do="set-' + k + '">' + k + '</button>',
+          (k) =>
+            '<button class="' + (tab === k ? 'active' : '') + '" data-do="set-' + k + '">' + k + '</button>',
         )
         .join('') +
       '</div>' +
@@ -505,7 +525,8 @@ $('content').addEventListener('input', (e) => {
   const a = e.target,
     k = a.dataset.option
   if (!k) return
-  opt[k] = a.type === 'checkbox' ? a.checked : typeof defaultOptions[k] === 'number' ? Number(a.value) : a.value
+  opt[k] =
+    a.type === 'checkbox' ? a.checked : typeof defaultOptions[k] === 'number' ? Number(a.value) : a.value
   if (a.type === 'range') a.nextElementSibling.textContent = a.value + a.dataset.unit
   if (k === 'quality') {
     engine.scale = 1
@@ -541,6 +562,10 @@ function controls() {
     ['Z / X / V', 'Left / right / hazards'],
     ['L / J', 'Lights and high beams / wipers'],
     ['H / B', 'Horn / emergency lights and siren'],
+    [
+      'Town exits',
+      'Drive manually onto amber ramps or turn right at a mapped town grid. Follow the inset map to return west. R recovers to the route.',
+    ],
     ['T / G', 'Trip map / service stops'],
     ['M / N / [ ]', 'Radio / play or pause / previous or next track'],
     ['R / U', 'Return to lane / hide HUD'],
@@ -569,7 +594,8 @@ function pause() {
       carName(sim.car.model) +
       '</p><div class="tools">' +
       button('close', 'Resume', true) +
-      button('save', 'Save now') +
+      button('review', 'Realism review') +
+      (scout ? '' : button('save', 'Save now')) +
       button('map', 'Trip map') +
       button('weather', 'Weather & time') +
       button('settings', 'Settings') +
@@ -577,7 +603,7 @@ function pause() {
       button('controls', 'Controls') +
       button('radio', 'Radio') +
       button('full', 'Fullscreen') +
-      button('home', 'Save and exit') +
+      button('home', scout ? 'End test drive' : 'Save and exit') +
       '</div>',
   )
 }
@@ -585,7 +611,7 @@ function credits() {
   show(
     'credits',
     'About the drive',
-    '<h3>Geographic scale</h3><p>The game follows connected westbound road paths. Mileage is measured along each path. Curves are smoothed for driving. Detours and connectors can differ from signed highways. This simulation has no live road or closure information.</p><p>Elevations use smoothed terrain samples. Towns, selected bridges, tunnels and grade-separated crossings use public map and inventory records. Neighborhoods and fields follow the 2024 USGS land cover sampled on each side. The game estimates structure designs and deck heights. Individual buildings, lane layouts, lights, speed limits, service stops and side roads are generated. Side roads are scenery. Cabins and vehicle specifications are approximations.</p><p>Auto drive uses an in-game steering, speed and traffic controller. It has no connection to a real vehicle.</p><p>Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> · OSRM · GeoNames · USGS · Mapzen · U.S. Census · FHWA</p><p>Models from Game-Assets and Photoreal Nature. Materials and lighting from Photoreal Terrain PBR and Photoreal Skies HDRI. Rendered with Three.js.</p><p><a href="https://github.com/tbenitz/ROUTE/blob/main/data/CREDITS.md" target="_blank">Road atlas and licenses</a> &nbsp; · &nbsp; <a href="https://github.com/tbenitz/ROUTE/blob/main/README.md" target="_blank">Asset credits and guide</a></p>',
+    '<h3>Geographic scale</h3><p>The game follows connected westbound road paths. Mileage is measured along each path. Curves are smoothed for driving. Detours and connectors can differ from signed highways. This simulation has no live road or closure information.</p><p>Elevations use smoothed terrain samples. Towns, selected bridges, tunnels and grade-separated crossings use public map and inventory records. Neighborhoods and fields follow the 2024 USGS land cover sampled on each side. The game estimates structure designs and deck heights. Individual buildings, lane layouts, lights, speed limits, service stops and side roads are generated. Marked town loops and ramps are driveable. Other cross roads are scenery. Some urban viaducts are illustrative. Distant relief uses Mapzen elevation tiles. Window layers come from Parallax-Spaces. Cabins and vehicle specifications are approximations.</p><p>Auto drive uses an in-game steering, speed and traffic controller. It has no connection to a real vehicle.</p><p>Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> · OSRM · GeoNames · USGS · Mapzen · U.S. Census · FHWA</p><p>Models from Game-Assets and Photoreal Nature. Materials and lighting from Photoreal Terrain PBR and Photoreal Skies HDRI. Rendered with Three.js.</p><p><a href="https://github.com/tbenitz/ROUTE/blob/main/data/CREDITS.md" target="_blank">Road atlas and licenses</a> &nbsp; · &nbsp; <a href="https://github.com/tbenitz/ROUTE/blob/main/README.md" target="_blank">Asset credits and guide</a></p>',
   )
 }
 const fmtClock = (n) => {
@@ -639,7 +665,8 @@ async function drive(record) {
     clock = record?.clock ?? opt.hour
     day = record?.day ?? Math.floor((Date.now() - Date.UTC(new Date().getFullYear(), 0, 0)) / 86400000)
     if (record) {
-      for (let k of ['x', 'yaw', 'fuel', 'odo', 'lights']) if (Number.isFinite(record[k])) sim.car[k] = record[k]
+      for (let k of ['x', 'yaw', 'fuel', 'odo', 'lights'])
+        if (Number.isFinite(record[k])) sim.car[k] = record[k]
       sim.time = record.time || 0
       sim.car.park = true
     } else if (opt.startAuto) sim.toggleAuto()
@@ -672,7 +699,9 @@ async function drive(record) {
     $('game').hidden = false
     notify(
       record
-        ? 'Trip restored · P to release parking brake or F for auto drive'
+        ? scout
+          ? 'Test drive · P to release · Esc for review'
+          : 'Trip restored · P to release parking brake or F for auto drive'
         : sim.car.auto
           ? 'Auto drive active · steer or brake to take over'
           : 'WASD to drive   ·   F for auto drive   ·   C for cameras',
@@ -695,6 +724,12 @@ function goHome(keep = true) {
   if (keep && sim) save()
   if (sim) model = sim.car.model
   sim = null
+  if (scout) {
+    Object.assign(opt, scout.opt)
+    model = scout.model
+    selectRoute(scout.id)
+    scout = null
+  }
   audio.pause()
   engine?.menu()
   close()
@@ -702,8 +737,43 @@ function goHome(keep = true) {
   $('land').hidden = $('home').hidden = false
   preview(model)
 }
+document.addEventListener('input', (e) => {
+  const { pass, note } = e.target.dataset
+  if (!pass && !note) return
+  const record = (stored.review[pass || note] ??= {})
+  if (pass) record.ok = e.target.checked
+  else record.note = e.target.value
+  $('passed').textContent =
+    checks.filter(([key]) => stored.review[key]?.ok).length + ' of ' + checks.length + ' accepted'
+  persist()
+})
 function action(act) {
   if (busy) return
+  if (act === 'review') {
+    show('review', 'Realism review', reviewHTML((stored.review ??= {}), sim && !scout))
+    for (const field of document.querySelectorAll('[data-note]'))
+      field.value = stored.review[field.dataset.note]?.note || ''
+    return
+  }
+  if (act.startsWith('scout-')) {
+    const [, , id, s, clock, , x] = checks[Number(act.slice(6))]
+    if (sim) goHome()
+    scout = { opt: { ...opt }, id: meta.id, model }
+    Object.assign(opt, {
+      hour: clock,
+      weather: 'Sunny',
+      dynamic: false,
+      autoLight: true,
+      events: true,
+      peds: 0.5,
+      view: 0,
+      density: 0.68,
+      rate: 1,
+      manual: false,
+      assist: false,
+    })
+    return drive({ id, s, clock, x, model: 0, from: 0, to: byId(id).towns.length - 1, day: 188 })
+  }
   if (act.startsWith('route-')) return selectRoute(act.slice(6))
   if (act.startsWith('resume-')) return drive(stored[act.slice(7)])
   if (act.startsWith('set-')) return settings(act.slice(4))
@@ -841,7 +911,14 @@ document.addEventListener('click', (e) => {
     action(a.dataset.do)
   } else if (e.target === $('overlay')) close()
 })
-const keyMap = { KeyF: 'auto', KeyC: 'camera', KeyM: 'radio', KeyT: 'map', KeyG: 'service', Slash: 'controls' }
+const keyMap = {
+  KeyF: 'auto',
+  KeyC: 'camera',
+  KeyM: 'radio',
+  KeyT: 'map',
+  KeyG: 'service',
+  Slash: 'controls',
+}
 addEventListener('keydown', (e) => {
   if (busy) return
   if (e.code === 'Escape') {
@@ -1007,7 +1084,8 @@ function updateHud(reg, w) {
         ? 'Auto  ·  ' + sim.status
         : ''
   const junction = road.junctions.find(
-    ([m, , type]) => m > s + 3 && m < s + 230 && ['turn', 'roundabout', 'fork', 'exit', 'merge'].includes(type),
+    ([m, , type]) =>
+      m > s + 3 && m < s + 230 && ['turn', 'roundabout', 'fork', 'exit', 'merge'].includes(type),
   )
   if (junction) {
     const [at, exit, kind, , name] = junction
@@ -1025,7 +1103,22 @@ function updateHud(reg, w) {
   }
   if (sim.stopTarget != null) msg = 'Service stop · ' + miles(Math.max(0, sim.stopTarget - s))
   else if (fuel && fuel.s - s < 260)
-    msg = Math.abs(s - fuel.s) <= 55 ? 'G  ·  Stop for fuel' : 'Fuel in ' + Math.ceil((fuel.s - s) * 3.28) + ' ft'
+    msg =
+      Math.abs(s - fuel.s) <= 55 ? 'G  ·  Stop for fuel' : 'Fuel in ' + Math.ceil((fuel.s - s) * 3.28) + ' ft'
+  const h = road.hub(s, 175)
+  streetMap($('streets'), sim, h && s > h.entry - (h.high ? 55 : 36) && s < h.end + 15 ? h : null)
+  if (h && s < h.end) {
+    const off = c.x > reg.edge + 1.6
+    if (off) {
+      $('limit').lastChild.textContent = 25
+      msg = 'Town streets  ·  R returns to highway'
+    }
+    $('distance').textContent = off
+      ? 'Local streets · west ↑'
+      : h.name +
+        ' ↗  ' +
+        (s < h.entry ? Math.round((h.entry - s) * 3.28) + ' ft' : h.high ? 'Exit ramp' : 'Local streets')
+  }
   $('status').textContent = (opt.rate > 1 ? opt.rate + '×  ' : '') + msg
 }
 function paint(dt) {
@@ -1077,7 +1170,11 @@ function frame(stamp) {
       }
     } catch (e) {
       console.error(e)
-      show('error', 'Drive paused', '<p id="err"></p>' + button('home', 'Save and exit'))
+      show(
+        'error',
+        'Drive paused',
+        '<p id="err"></p>' + button('home', scout ? 'End test drive' : 'Save and exit'),
+      )
       $('err').textContent = e.message
     }
   }

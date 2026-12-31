@@ -1,3 +1,4 @@
+import { layout, nearby } from './towns.js'
 import { crossings } from './data/crossings.js'
 export const MILE = 1609.344
 export const clamp = (v, l = 0, h = 1) => Math.min(h, Math.max(l, v)),
@@ -44,6 +45,27 @@ export class Road {
       ...decks.map(([a, b, rail]) => [a, b, 'viaduct', rail ? 'Railway crossing' : 'Elevated roadway', rail]),
       ...rivers.map(([a, b, name]) => [a, b, 'bridge', name]),
     ].sort((a, b) => a[0] - b[0])
+    // Additional representative urban elevated freeway segments. Leave a full
+    // approach on both sides of inventoried structures.
+    for (const [m, name, , pop] of this.towns) {
+      if (pop < 85000) continue
+      for (const d of [1300, -1300, 2700, -2700, 4300, -4300, 5300]) {
+        const a = m + d,
+          b = a + 330 + Math.floor(rand(m) * 340)
+        if (
+          a < 400 ||
+          b + 350 > this.length ||
+          !this.highway(a) ||
+          !this.highway(b) ||
+          this.structureAt((a + b) / 2, (b - a) / 2 + 330) ||
+          this.underpassAt((a + b) / 2, (b - a) / 2 + 170)
+        )
+          continue
+        this.structures.push([a, b, 'viaduct', name + ' elevated expressway', false, 'illustrative'])
+        this.structures.sort((a, b) => a[0] - b[0])
+        break
+      }
+    }
     this.buildGrades()
     this.laneSamples = this.junctions.filter((j) => j[3] >= 2)
     this.stops = []
@@ -55,7 +77,7 @@ export class Road {
     }
     for (let [s, name, st, pop] of this.towns) {
       const pos = s < 1 ? 550 : s - 270
-      add(pos, 'service', name)
+      if (s < 1 || pop > 12000 || rand(s + 12) < 0.27) add(pos, 'service', name)
       if (this.highway(s)) continue
       for (
         let j = -Math.min(8, Math.floor(Math.sqrt(pop) / 180));
@@ -73,10 +95,15 @@ export class Road {
         add(s, 'service', 'Highway rest area')
     }
     for (let [s, , kind] of this.junctions) {
-      if (!this.highway(s) && kind === 'turn' && this.near(s).urban > 0.3) add(s, 'light', this.near(s).town[1])
+      if (!this.highway(s) && kind === 'turn' && this.near(s).urban > 0.3)
+        add(s, 'light', this.near(s).town[1])
     }
     this.stops.sort((a, b) => a.s - b.s)
     this.services = this.stops.filter((a) => a.type === 'service')
+    this.hubs = layout(this)
+  }
+  hub(s, pad = 0) {
+    return nearby(this.hubs, s, pad)
   }
   highway(s) {
     const i = seek(this.freeway, s, true)
@@ -227,7 +254,10 @@ export class Road {
       (s < 13000 && !['66', '66historic', '66modern', '80'].includes(this.id)) ||
       (s > this.length - 23500 && ['WA', 'CA', 'OR'].includes(state) && this.id !== '6' && this.id !== '50')
     const west = lon < -104,
-      alpine = west && (h > 2010 || (['CO', 'MT', 'WY', 'ID', 'WA', 'OR'].includes(state) && h > 1030))
+      alpine =
+        west &&
+        (h > 2010 ||
+          (['CO', 'MT', 'WY', 'ID', 'WA', 'OR'].includes(state) && h > (state === 'CO' ? 1810 : 1030)))
     const desert =
       !coast &&
       !alpine &&

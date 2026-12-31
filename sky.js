@@ -37,7 +37,8 @@ export function zone({ state, lon, lat }) {
     (['NE', 'SD'].includes(state) && lon < -101.2)
   )
     return -7
-  if ('IL MO AR IA NE WI OK TX KS MN SD'.split(' ').includes(state) || (state === 'IN' && lon < -86.9)) return -6
+  if ('IL MO AR IA NE WI OK TX KS MN SD'.split(' ').includes(state) || (state === 'IN' && lon < -86.9))
+    return -6
   return -5
 }
 export class Sky {
@@ -70,6 +71,7 @@ export class Sky {
       new T.SphereGeometry(2140, 50, 30),
       new T.ShaderMaterial({
         depthWrite: false,
+        depthTest: false,
         uniforms: u,
         side: T.BackSide,
         vertexShader: `
@@ -87,7 +89,13 @@ export class Sky {
    color=mix(color,min(vec3(2.),texture2D(dusk,uv).rgb*.85)*vec3(1.18,.69,.45),gold);
    color=mix(color,min(vec3(1.4),texture2D(grey,uv).rgb*.54),over);
    color+=vec3(1.,.79,.44)*(pow(solar,38.)*.46+pow(solar,900.)*2.+smoothstep(.9997,.99994,solar)*7.)*(1.-over);
-   color=mix(color,vec3(.004,.009,.026)+min(texture2D(dark,uv).rgb*.42,vec3(.5))*(1.-over*.9),night);
+   color=mix(color,vec3(.001,.003,.012)+min(texture2D(dark,uv).rgb*.04,vec3(.019))*(1.-over*.9),night);
+   vec3 cell=d*144.;
+   vec3 k=floor(cell);
+   float id=fract(sin(dot(k,vec3(11.253,67.59,79.84)))*27348.197);
+   float stars=step(.925,id)*exp(-dot(fract(cell)-.5,fract(cell)-.5)*47.)*(1.+2.*fract(id*98.));
+   float moon=max(0.,dot(d,normalize(vec3(-.36,.29,-.84))));
+   color+=night*(1.-over)*(1.-over)*vec3(.77,.86,1.)*(stars+smoothstep(.99987,.99991,moon)*1.5+pow(moon,450.)*.064);
    float band=clamp((.13-d.y)*7.8,0.,1.);
    color=mix(color,air,clamp(band+mist*.85+dust*.2,0.,1.));
    gl_FragColor=vec4(color+vec3(flash),1.);
@@ -96,6 +104,7 @@ export class Sky {
   }`,
       }),
     )
+    this.dome.renderOrder = -10000
     this.dome.frustumCulled = false
     scene.add(this.dome)
     ;['day', 'grey', 'dusk', 'dark'].forEach((k, i) =>
@@ -159,9 +168,9 @@ export class Sky {
     sun.position.y = Math.max(12, sun.position.y)
     sun.intensity = (2.6 - night * 2.52) * (1 - w.cloud * 0.94) + flash * 3
     sun.color.set(0xfff2d8).lerp(C(0xff9941), gold)
-    this.hemi.intensity = 1.77 - night * 1.51 - w.cloud * 0.19 + flash * 3
+    this.hemi.intensity = 1.77 - night * 1.37 - w.cloud * 0.19 + flash * 3
     this.hemi.color.set(0xd9ebff).lerp(C(0xffd5a5), gold).lerp(C(0x8394c6), night)
-    this.scene.environmentIntensity = 0.48 - night * 0.42
+    this.scene.environmentIntensity = 0.48 - night * 0.39
     u.air.value
       .set(0xc4d8e6)
       .lerp(C(0xffcb82), gold)
@@ -169,7 +178,7 @@ export class Sky {
       .lerp(C(0xe6aa67), w.dust)
       .lerp(C(0x111931), night)
     this.scene.fog.color.copy(u.air.value)
-    this.scene.fog.density = 0.0025 + 0.003 * w.rain + 0.006 * w.snow + 0.031 * w.mist ** 3 + 0.007 * night
+    this.scene.fog.density = 0.00144 + 0.003 * w.rain + 0.006 * w.snow + 0.031 * w.mist ** 3 + 0.0038 * night
     for (let [k, v] of Object.entries({ gold, night, over: w.cloud, mist: w.mist, dust: w.dust, flash }))
       u[k].value = v
     opt.grip = clamp(1 - 0.24 * w.wet - 0.58 * w.cover - 0.1 * w.dust, 0.33, 1)

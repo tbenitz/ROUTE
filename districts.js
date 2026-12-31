@@ -48,9 +48,9 @@ export function district(road, m, side = 0) {
   const block = Math.floor(m / 450),
     patch = rand(block * 507 + Math.floor(t[0] / 11) + side * 553 + road.id.charCodeAt(0) * 791)
   const intensity = a.built,
-    near = d < Math.min(1200, 160 + size * 2.3)
+    near = (!r.highway || a.built > 0.31) && d < Math.min(1200, 160 + size * 2.3)
   const low = Math.max(0.05, clamp(0.55 - d / (1800 + size * 18)) * 0.63)
-  const built = clamp(Math.max(intensity, low, near ? 0.46 : 0))
+  const built = clamp(Math.max(intensity, r.highway ? low * 0.12 : low, near ? 0.46 : 0))
   const dense = a.dense
   const water = a.water > 0.51 && built < 0.38
   const farm =
@@ -61,8 +61,13 @@ export function district(road, m, side = 0) {
     !near
   // Only major downtown cores have towers. A bypass of a large city need
   // not run through its central business district.
-  const core = pop > 110000 && d < Math.min(2300, 380 + 1.34 * size) && (dense > 0.33 || d < 350) && !water
-  const inner = !core && pop >= 32000 && d < Math.min(6500, 740 + size * 4.5) && (dense > 0.14 || built > 0.47)
+  const core =
+    pop > 110000 &&
+    d < Math.min(2300, 380 + 1.34 * size) &&
+    (dense > 0.33 || (!r.highway && d < 350)) &&
+    !water
+  const inner =
+    !core && pop >= 32000 && d < Math.min(6500, 740 + size * 4.5) && (dense > 0.14 || built > 0.47)
   let kind
   if (water) kind = 'water'
   else if (core) kind = 'downtown'
@@ -76,8 +81,9 @@ export function district(road, m, side = 0) {
   else if (built > 0.117 || (intensity > 0.06 && patch < 0.25)) kind = 'edge'
   else kind = 'open'
   const label =
-    centerNames[['downtown', 'midtown', 'main', 'retail', 'industry', 'homes', 'edge', 'farm'].indexOf(kind)] ||
-    (water ? 'Waterfront' : r.region)
+    centerNames[
+      ['downtown', 'midtown', 'main', 'retail', 'industry', 'homes', 'edge', 'farm'].indexOf(kind)
+    ] || (water ? 'Waterfront' : r.region)
   const urban = ['downtown', 'midtown', 'main'].includes(kind)
   const street = urban || ['homes', 'retail', 'industry'].includes(kind)
   return {
@@ -111,7 +117,9 @@ function plan(road, index) {
     spans.some(([a, b]) => m >= a - pad && m < b + pad) ||
     over.some((k) => Math.abs(k - m) < pad + 14) ||
     stops.some((o) => Math.abs(o.s - m) < pad + (o.type === 'service' ? 26 : 6)) ||
-    junctions.some(([v, , kind]) => Math.abs(v - m) < pad + (['exit', 'merge', 'fork'].includes(kind) ? 66 : 6))
+    junctions.some(
+      ([v, , kind]) => Math.abs(v - m) < pad + (['exit', 'merge', 'fork'].includes(kind) ? 66 : 6),
+    )
   const street = sides.some((d) => d.street),
     freeway = road.highway(mid)
   // Side streets fill the large gaps in the thinned junction samples.
@@ -129,7 +137,8 @@ function plan(road, index) {
   const lots = []
   function lot(zone, m, offset, w, key, seed, type, back = false) {
     const radius = w * 0.706 + 0.62
-    if (block(m, Math.max(radius, 11)) || (sideStreet !== null && Math.abs(m - sideStreet) < radius + 5)) return
+    if (block(m, Math.max(radius, 11)) || (sideStreet !== null && Math.abs(m - sideStreet) < radius + 5))
+      return
     const { side } = zone
     const r = road.at(m),
       p = road.point(m, side * offset)
@@ -148,7 +157,7 @@ function plan(road, index) {
     const { kind, side, r } = z
     if (kind === 'water') continue
     const salt = Math.floor(r.town[0] * 0.17) + road.id.charCodeAt(0) * 137 + (side === 1 ? 4 : 0)
-    const set = r.highway ? 21 : 0
+    const set = r.highway ? 44 + rand(index * 48 + side) * 29 : 0
     if (kind === 'farm') {
       // One possible farmstead per 2.4 km cell, across BOTH sides of the
       // highway. The central half of the cell guarantees 1.2 km separation.
@@ -158,7 +167,15 @@ function plan(road, index) {
       if (side !== (rand(seed + 2) < 0.5 ? -1 : 1) || target !== index || rand(seed + 3) > 0.76) continue
       const m = start + 72,
         x = 54 + rand(seed + 4) * 36
-      lot(z, m, x, 21 + rand(seed + 8) * 6, rand(seed + 5) < 0.5 ? 'white-barn' : 'red-wooden-barn', seed, 'barn')
+      lot(
+        z,
+        m,
+        x,
+        21 + rand(seed + 8) * 6,
+        rand(seed + 5) < 0.5 ? 'white-barn' : 'red-wooden-barn',
+        seed,
+        'barn',
+      )
       lot(z, m - 46, x - 24, 15, choose('homestead', cell, salt), seed + 67, 'farmhouse')
       if (rand(seed + 43) > 0.36) lot(z, m + 35, x + 7, 9, 'grain-silo', seed + 93, 'silo')
       continue
@@ -196,11 +213,23 @@ function plan(road, index) {
         n,
         salt +
           Math.floor(index / 7) * 3 +
-          (side === 1 ? (group === 'retail' ? -1 : group === 'industry' ? -2 : group === 'downtown' ? 2 : 0) : 0),
+          (side === 1
+            ? group === 'retail'
+              ? -1
+              : group === 'industry'
+                ? -2
+                : group === 'downtown'
+                  ? 2
+                  : 0
+            : 0),
       )
       if (kind === 'main' && rand(seed + 333) < 0.041) key = 'brick-church'
       const w = (broad ? 25 : house ? 11.5 : 17.5) + rand(seed + 3) * (broad ? 6 : house ? 4.7 : 3.5)
-      let setback = broad ? 19 + rand(seed + 7) * 8 : house ? 10 + rand(seed + 17) * 6 : 5.5 + rand(seed + 77) * 2
+      let setback = broad
+        ? 19 + rand(seed + 7) * 8
+        : house
+          ? 10 + rand(seed + 17) * 6
+          : 5.5 + rand(seed + 77) * 2
       if (kind === 'edge') setback += 13 + u * 16
       const offset = r.edge + w * 0.5 + setback + set
       lot(z, m, offset, w, key, seed, kind)

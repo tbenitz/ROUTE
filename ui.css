@@ -980,3 +980,66 @@ progress {
     min-width: 0;
   }
 }
+#streets {
+  position: absolute;
+  right: 18px;
+  top: 78px;
+  width: min(16vw, 25vh, 156px);
+  height: auto;
+  background: #111b21df;
+  border: 1px solid #ffffff29;
+  border-radius: 13px;
+  pointer-events: none;
+}
+.trial {
+  border-top: 1px solid #ffffff20;
+  padding: 18px 0;
+}
+.trial div,
+.trial label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.trial div {
+  justify-content: space-between;
+}
+.trial label {
+  font-weight: 700;
+  cursor: pointer;
+}
+.trial input[type='checkbox'] {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  accent-color: #ffbf45;
+}
+.trial input[type='text'] {
+  width: 100%;
+  background: #0d1216;
+  border: 1px solid #ffffff26;
+  border-radius: 8px;
+  padding: 9px;
+  color: white;
+  font: inherit;
+  font-size: 14px;
+}
+.trial button {
+  white-space: nowrap;
+  min-height: 34px;
+}
+.trial small,
+.reviewIntro b,
+.reviewIntro a {
+  color: #ffd074;
+}
+.trial p,
+.reviewIntro p {
+  font-size: 14px;
+  color: #c4cdd3;
+  margin: 7px 0 12px;
+  line-height: 1.45;
+}
+.reviewIntro {
+  padding-bottom: 19px;
+}

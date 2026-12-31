@@ -113,3 +113,15 @@ See the [road atlas](../data/CREDITS.md) for map data, the [project notes](../RE
 | [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky) | Greg Zaal | `kloofendal_overcast_puresky` |
 | [Qwantani Night (Pure Sky)](https://polyhaven.com/a/qwantani_night_puresky) | Greg Zaal, Jarod Guest | `qwantani_night_puresky` |
 | [Qwantani Sunset (Pure Sky)](https://polyhaven.com/a/qwantani_sunset_puresky) | Greg Zaal, Jarod Guest | `qwantani_sunset_puresky` |
+
+### Road works and layered glass
+
+The [Game-Assets library](https://github.com/tbenitz/Game-Assets/tree/library) supplied the five additional CC0 models by Mint. Source file hashes were checked against its catalog.
+
+- [Yellow excavator](https://mint.gg/free-3d-models/yellow-excavator)
+- [Orange dump truck](https://mint.gg/free-3d-models/orange-dump-truck)
+- [Asphalt paver](https://mint.gg/free-3d-models/asphalt-paver)
+- [Road roller](https://mint.gg/free-3d-models/road-roller)
+- [Female construction worker](https://mint.gg/free-3d-models/female-construction-worker)
+
+Selected room backdrops, foreground props and furniture cutouts are reused from [Parallax-Spaces](https://github.com/tbenitz/Parallax-Spaces). The window shader offsets three layers with the camera. The rooms are visual interiors only.

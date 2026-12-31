@@ -1,3 +1,7 @@
+import { meadow, breeze } from './meadow.js'
+import { eventsNear } from './maintenance.js'
+import { blocks, fitBay, roomLight } from './blocks.js'
+import { Horizon } from './horizon.js'
 import { construction } from './structures.js'
 import { section } from './districts.js'
 import { streetscape, cropTone, districtLight } from './streetscape.js'
@@ -12,12 +16,19 @@ const V = T.Vector3,
 const asphalt = new T.MeshStandardMaterial({ color: 0xb9b5b1, roughness: 0.93, side: T.DoubleSide })
 const box = new T.BoxGeometry(),
   quad = new T.PlaneGeometry(),
-  cone = new T.CylinderGeometry(0.05, 0.27, 1, 9)
+  drum = new T.CylinderGeometry(0.224, 0.281, 1, 16),
+  baseRing = new T.CylinderGeometry(0.348, 0.354, 0.092, 12)
+const repaired = new T.MeshLambertMaterial({ side: T.DoubleSide, color: 0x797778 })
 const paint = new T.MeshLambertMaterial({ color: 0xf7f5e8, side: T.DoubleSide })
 const stripe = new T.MeshLambertMaterial({ color: 0xffbd26, side: T.DoubleSide })
 const pale = new T.MeshLambertMaterial({ color: 0xaaa9a1, side: T.DoubleSide })
 const steel = new T.MeshStandardMaterial({ color: 0x67737d, metalness: 0.39 })
-const water = new T.MeshStandardMaterial({ color: 0x428497, metalness: 0.23, roughness: 0.18, side: T.DoubleSide })
+const water = new T.MeshStandardMaterial({
+  color: 0x428497,
+  metalness: 0.23,
+  roughness: 0.18,
+  side: T.DoubleSide,
+})
 const dark = new T.MeshLambertMaterial({ color: 0x28282a, side: T.DoubleSide })
 const orange = new T.MeshLambertMaterial({ color: 0xff591b, emissive: 0x511700 })
 const paving = new T.MeshLambertMaterial({ side: T.DoubleSide, color: 0xd4dcdf })
@@ -65,6 +76,8 @@ asphalt.onBeforeCompile = (shader) => {
   float bank=smoothstep(-.36,.9,abs(roadUV.x)-edgeDistance);
   float wetPatch=smoothstep(.06,.27,patchVar)*waterFilm;
   float flake=clamp((snowDepth*(1.02+.55*bank)-.23*tracks+.05*sin(roadUV.x*11.)+.42*(patchVar-.18))*1.15,0.,1.);
+  float oil=1.-smoothstep(.24,.57,length((vMapUv-vec2(1.37,13.8))*vec2(6.,2.6))+patchVar*.85);
+  diffuseColor.rgb*=1.-.36*oil;
   diffuseColor.rgb *= (1.-tracks*.105)*(1.-wetPatch*.42);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.67,.735,.79),smoothstep(.03,.96,flake)*min(1.,snowDepth*4.)*(1.-tracks*.59));
   `,
@@ -73,7 +86,7 @@ asphalt.onBeforeCompile = (shader) => {
         '#include <roughnessmap_fragment>',
         `
   #include <roughnessmap_fragment>
-  roughnessFactor = mix(max(.045,roughnessFactor-wetPatch*.72),.81,snowDepth*.75);
+  roughnessFactor = mix(max(.045,roughnessFactor-wetPatch*.72-.73*oil),.81,snowDepth*.75);
   `,
       )
 }
@@ -82,6 +95,7 @@ function init() {
   if (prepared) return
   prepared = true
   asphalt.map = tex('asphalt_02color.webp')
+  repaired.map = asphalt.map
   paving.map = tex('pavement.webp')
   turf.map = tex('grass_groundcolor.webp')
   asphalt.normalMap = tex('asphalt_02normal.webp', false)
@@ -256,7 +270,8 @@ class Chunk {
     this.detail = null
     this.peds = []
     const root = this.root,
-      local = (p, l = 0, h = 0) => new V(p.x - origin.x + l * p.ca, p.y - origin.y + h, p.z - origin.z + l * p.sa)
+      local = (p, l = 0, h = 0) =>
+        new V(p.x - origin.x + l * p.ca, p.y - origin.y + h, p.z - origin.z + l * p.sa)
     const loc = (m, l, h) => local(road.point(m), l, h),
       add = (key, m, l, scale, rotation = 0, mode = 'y', offset = 0, tint = 0xffffff, stretch = 1) =>
         this.specs.push([key, loc(m, l, offset), scale, -road.point(m).a + rotation, mode, tint, stretch])
@@ -264,6 +279,11 @@ class Chunk {
     const onSpan = (m, pad = 0) => spans.some(([from, to]) => m >= from - pad && m < to + pad)
     const overhead = road.overpasses.filter((m) => m > s - 115 && m < end + 115)
     const plan = (this.plan = section(road, index))
+    const hub = road.hub(mid, 104)
+    if (hub) {
+      plan.lots = plan.lots.filter((l) => l.side < 0 || !road.hub(l.m, 34))
+      plan.sideStreet = null
+    }
     const zone = (side) => plan.sides[side > 0 ? 1 : 0]
     const onStreet = (m, d = 6) => plan.sideStreet !== null && Math.abs(m - plan.sideStreet) < d
     const crossTraffic = (m, reach, point) => {
@@ -305,8 +325,11 @@ class Chunk {
       crossTraffic,
     })
     const stops = road.stops.filter((o) => !onSpan(o.s, 18) && o.s >= s - 65 && o.s < end + 65)
+    const apron = (m) => stops.some((t) => t.type === 'service' && Math.abs(t.s - m) < 50)
+    plan.lots = plan.lots.filter((l) => l.side < 0 || !apron(l.m))
     const crossings = road.junctions.filter((j) => !onSpan(j[0], 65) && j[0] >= s - 70 && j[0] < end + 100)
-    const grass = new Surface(),
+    const repairs = new Surface(),
+      grass = new Surface(),
       lawns = new Surface(),
       plaza = new Surface(),
       bitumen = new Surface(),
@@ -321,6 +344,7 @@ class Chunk {
       banks = new Surface()
     const { alpine, desert, evergreen, highway } = region
     const relief = (m, side, x) => {
+      if (side === 1 && (apron(m) || (hub && road.hub(m, 15)))) return -0.12
       const z = zone(side)
       const amp = z.street ? 0.12 : z.farm ? 0.5 : alpine ? 12 : desert ? 4 : 2.1
       const start = z.street || z.kind === 'edge' ? 72 : z.farm ? 90 : 21
@@ -328,7 +352,9 @@ class Chunk {
         Math.max(
           -9,
           ((Math.sin(m * 0.023 + side * 4) + Math.sin(m * 0.013 - side * 2) * 0.65 + 1) * amp * 0.7 +
-            (road.terrain(m, side > 0 ? 1 : 2) - road.terrain(m)) * 0.033 * clamp((x - 50) / 95)) *
+            (road.terrain(m, side > 0 ? 1 : 2) - road.terrain(m)) *
+              (z.street ? 0.04 : alpine ? 0.39 : 0.19) *
+              clamp((x - 25) / 135)) *
             clamp((x - start) / 54),
         ) -
         0.12 -
@@ -357,10 +383,28 @@ class Chunk {
           (m + 3 - s) / uv,
         )
       }
-      strip(bitumen, -a.edge - 2, a.edge + (a.service ? 7 : 2), 0, -b.edge - 2, b.edge + (b.service ? 7 : 2), 0, 5)
+      strip(
+        bitumen,
+        -a.edge - 2,
+        a.edge + (a.service ? 7 : 2),
+        0,
+        -b.edge - 2,
+        b.edge + (b.service ? 7 : 2),
+        0,
+        5,
+      )
+      if (!onSpan(m, 4) && rand(m * 13) < 0.012) {
+        const x = a.edge - 1.7 + rand(m + 457) - 0.5
+        strip(repairs, x - 0.73, x + 0.59, 0.012, x - 0.63, x + 0.63)
+      }
       const span = onSpan(m + 1.5, 1.49)
-      const junction = onStreet(m + 1.5, 5) || stops.some((o) => o.type !== 'service' && Math.abs(m + 1 - o.s) < 5)
-      if (a.r.highway && !junction) {
+      const junction =
+        (hub && !hub.high && [-80, 0, 80].some((d) => Math.abs(m + 1.5 - hub.m - d) < 5)) ||
+        onStreet(m + 1.5, 5) ||
+        stops.some((o) => o.type !== 'service' && Math.abs(m + 1 - o.s) < 5)
+      const grassy = a.r.highway && !span && a.r.urban < 0.14 && !region.desert && !alpine
+      if (grassy) strip(lawns, -1.39, 1.39, 0.045)
+      if (a.r.highway && !junction && !grassy) {
         strip(center, -1.57, 1.57, 0.025)
         // Sloped concrete median and reflective road studs.
         const edge = (x, h, X, H, surface = center) =>
@@ -403,18 +447,25 @@ class Chunk {
         }
         if (span) continue
         const z = zone(side),
-          dip = z.water
+          dip = z.water && !(side === 1 && (hub || apron(m)))
         let prev = side * (A + 1.96),
           next = side * (B + 1.96),
           ph = -0.05,
           nh = -0.05
-        if (z.street && !a.r.highway && !a.service && !junction && !road.underpassAt(m, 15)) {
+        if (
+          !(side === 1 && hub) &&
+          z.street &&
+          !a.r.highway &&
+          !a.service &&
+          !junction &&
+          !road.underpassAt(m, 15)
+        ) {
           strip(verge, side * (A + 2), side * (A + 5.5), 0.09, side * (B + 2), side * (B + 5.5))
           const Y = (p, x, h) => local(p, side * (x + 1.99), h)
           curb.panel(Y(a.p, A, -0.06), Y(a.p, A, 0.1), Y(b.p, B, 0.1), Y(b.p, B, -0.06), 0, 0, 1, 1)
           strip(center, side * (A + 1.96), side * (A + 2.11), 0.105, side * (B + 1.96), side * (B + 2.11))
         }
-        const kh = Math.min(1, 1 / (Math.abs(a.r.curve) * 55 + 0.01))
+        const kh = side === 1 && hub ? 1 : Math.min(1, 1 / (Math.abs(a.r.curve) * 55 + 0.01))
         for (let width of [7, 18, 38, 75, 162]) {
           const xx = (A + 2 + width * kh) * side,
             xx2 = (B + 2 + width * kh) * side
@@ -423,7 +474,7 @@ class Chunk {
           const crop = z.farm && width > 7
           const dest = crop
             ? grass
-            : z.urban && (!a.r.highway || width > 38)
+            : z.urban && !(side === 1 && hub) && (!a.r.highway || width > 38)
               ? plaza
               : (z.street || z.kind === 'edge' || (z.farm && width <= 7)) && !desert
                 ? lawns
@@ -458,12 +509,15 @@ class Chunk {
     yellow.finish(root, stripe)
     center.finish(root, pale)
     verge.finish(root, paving)
+    repairs.finish(root, repaired)
     curb.finish(root, dark)
     plaza.finish(root, paving)
     lawns.finish(root, turf)
     ground.finish(
       root,
-      grassMap[desert ? 'dry_ground_rocks' : plan.sides.every((z) => z.farm) ? 'withered_grass' : 'grass_ground'],
+      grassMap[
+        desert ? 'dry_ground_rocks' : plan.sides.every((z) => z.farm) ? 'withered_grass' : 'grass_ground'
+      ],
     )
     banks.finish(root, grassMap.rock_face)
     coast.finish(root, water)
@@ -493,12 +547,48 @@ class Chunk {
       mesh(root, quad, mat, local(p, x, y), w, h, 1, -p.a)
       mesh(root, box, steel, local(p, x, y * 0.47), 0.108, y, 0.108, -p.a)
     }
+    const sites = eventsNear(road, mid, 365).filter((e) => e.type === 'work')
+    const zoneGroup = (this.zoneGroup = new T.Group())
+    root.add(zoneGroup)
+    const startAt = this.specs.length
+    for (const ev of sites) {
+      const submit = (key, d, k, spin = 0, mode = 'foot', dx = 0) => {
+        const q = ev.s + d
+        if (q >= s && q < end) add(key, q, ev.x + dx, k, spin, mode, 0.035)
+      }
+      const q = ev.s - 170
+      if (q >= s && q < end) {
+        const mark = root.children.length
+        sign(
+          q,
+          road.at(q).edge + 5,
+          'ROAD WORK',
+          ev.closed ? 'RIGHT LANE CLOSED' : 'SHOULDER',
+          '#df5a09',
+          4.6,
+          2.06,
+        )
+        zoneGroup.add(...root.children.slice(mark))
+      }
+      if (ev.closed) {
+        submit('orange-dump-truck', 48, 8.3, pi)
+        submit('asphalt-paver', ev.length * 0.61, 6.6)
+        submit('road-roller', ev.length * 0.61 + 18, 5.2)
+        if (ev.length > 235) submit('yellow-excavator', ev.length - 46, 7.9, pi)
+        if (ev.active)
+          for (const d of [31, 37, ev.length * 0.61 - 9, ev.length * 0.61 + 9])
+            submit('female-construction-worker', d, 1.73, d, 'y', 0.47)
+      }
+    }
+    this.workSpecs = this.specs.splice(startAt)
     const blocked = (m) =>
+      !!road.hub(m, 18) ||
       onSpan(m, 21) ||
       onStreet(m, 12) ||
       road.underpassAt(m, 32) ||
       stops.some((o) => Math.abs(m - o.s) < (o.type === 'service' ? 38 : 13)) ||
       crossings.some(([k, , kind]) => Math.abs(m - k) < 16 && kind !== 'lanes')
+    meadow({ root, s, road, plan, loc, relief, region, blocked, eco: sim.settings.quality === 'Eco' })
     streetscape({
       root,
       Surface,
@@ -517,6 +607,26 @@ class Chunk {
       quality: sim.settings.quality,
     })
     for (let side of [-1, 1]) {
+      if (side === 1 && hub) {
+        for (let i = 0; i < 35; i++) {
+          const q = s + rand(s + i * 11) * 150,
+            d = Math.abs(q - hub.m)
+          if (d < 108 || onSpan(q, 7) || road.underpassAt(q, 21)) continue
+          const x = hub.high ? 66 + rand(q + 17) * 80 : 24 + rand(q + 17) * 110
+          if (Math.abs(road.at(q).curve) * x > 0.4) continue
+          const size = (!desert ? 4 : 1) + rand(q + 11) ** 1.6 * (desert ? 3 : 15)
+          billboard(
+            q,
+            x,
+            relief(q, 1, x) - 0.6,
+            size,
+            desert ? 7 : evergreen ? 1 : 3,
+            size * 0.84,
+            [1.1, 1.28, 0.88],
+          )
+        }
+        continue
+      }
       const z = zone(side),
         sea = z.water,
         city = z.street,
@@ -537,12 +647,28 @@ class Chunk {
             add('tree_small_02', m, side * (r.edge + 9), 5 + h * 11, h * 7, 'y', -0.22)
           continue
         }
-        if ((alpine && h > 0.33) || (desert && h > 0.78 && !field))
+        if ((alpine && (h > 0.33 || region.h > 3450)) || (desert && h > 0.78 && !field))
           add('rock_face_01', m, side * (r.edge + 18 + h * 13), 6 + 11 * rand(m + side), h * 4, 'foot', -1)
         else if (h < 0.1 + z.trees * 0.56 && !field && !desert)
-          add(evergreen ? 'pine_tree_01' : 'tree_small_02', m, side * (r.edge + 7), 7 + h * 12, h * 9, 'y', -0.22)
+          add(
+            evergreen ? 'pine_tree_01' : 'tree_small_02',
+            m,
+            side * (r.edge + 7),
+            3.65 + rand(m + 21) ** 1.25 * (evergreen ? 21 : 14),
+            h * 9,
+            'y',
+            -0.22,
+          )
         else if (h > 0.77)
-          add(desert ? 'rock_09' : 'shrub_02', m, side * (r.edge + 5.8), 0.7 + h * 1.5, h * 6, 'foot', -0.22)
+          add(
+            desert ? 'rock_09' : 'shrub_02',
+            m,
+            side * (r.edge + 5.8),
+            0.35 + rand(m + 391) * 2.7,
+            h * 6,
+            'foot',
+            -0.22,
+          )
       }
       if (city && z.street && !sea) {
         if (highway)
@@ -586,7 +712,11 @@ class Chunk {
             )
         }
       if (!sea)
-        for (let j = 0; j < (city ? (z.urban ? 9 : 60) : field ? 20 : desert ? 74 : 24 + z.trees * 169); j++) {
+        for (
+          let j = 0;
+          j < (city ? (z.urban ? 9 : 60) : field ? 20 : desert ? 74 : 24 + z.trees * 169);
+          j++
+        ) {
           const key = index * 8347 + side * 250 + j,
             m = s + rand(key) * 150,
             t = rand(key + 303),
@@ -596,13 +726,17 @@ class Chunk {
             onSpan(m, 14) ||
             road.underpassAt(m, 32) ||
             onStreet(m, 11) ||
+            (side === 1 && apron(m) && x < 65) ||
             occupied(m, x, 6) ||
             (x < 30 && (city || blocked(m))) ||
             (city && x < (z.urban ? 104 : 50))
           )
             continue
           let size, id
-          if (desert && !city && !field) {
+          if (region.h > 3430) {
+            id = t > 0.93 ? 11 : 8
+            size = t > 0.93 ? 1.8 + rand(key) * 4 : 0.45 + rand(key) * 0.78
+          } else if (desert && !city && !field) {
             id = t > 0.966 && x > 35 ? 11 : t > 0.9 ? 5 : t > 0.49 ? 7 : 8
             size = id === 11 ? 12 + rand(key) * 11 : id === 5 ? 5 : 1.5
           } else if (field) {
@@ -614,12 +748,12 @@ class Chunk {
             size = 1.4
           } else {
             id = evergreen ? Math.floor(t * 2) : t < 0.45 ? 3 : t < 0.76 ? 2 : 4
-            size = 9 + rand(key + 701) * 15
+            size = 3.8 + rand(key + 701) ** 1.28 * (evergreen ? 26 : 19)
           }
-          const h = relief(m, side, x) - 0.3
-          const tint = rand(key + 331) * 0.49 + 0.64
+          const h = relief(m, side, x) - Math.max(0.25, size * 0.068)
+          const tint = rand(key + 331) * 0.64 + 0.94
           billboard(m, side * x, h, size, id, size * (0.87 + t * 0.32), [
-            tint * (t > 0.85 ? 1.28 : 1),
+            tint * (evergreen ? 0.71 : t > 0.85 ? 1.28 : 1),
             tint,
             tint * 0.88,
           ])
@@ -652,6 +786,31 @@ class Chunk {
         }
       }
     }
+    if (region.h < 3410 && !hub && !onSpan(mid, 65) && Math.abs(region.curve) < 0.0018)
+      for (const z of plan.sides) {
+        if (z.water || z.urban || region.desert) continue
+        const forest = z.trees > 0.23 || evergreen
+        const n = forest ? 62 : 12
+        for (let i = 0; i < n; i++) {
+          const k = index * 1057 + z.side * 311 + i,
+            m = s + rand(k) * 150,
+            x = 110 + rand(k + 32) * 55
+          if (Math.abs(road.at(m).curve) > 0.0024 || occupiedFar(m, x, z.side)) continue
+          const size = 5 + rand(k + 93) ** 1.37 * (forest ? 25 : 13)
+          billboard(
+            m,
+            z.side * x,
+            relief(m, z.side, x) - 1.3,
+            size,
+            evergreen ? i % 2 : 3,
+            size * 0.85,
+            [0.72, 1.12, 0.8],
+          )
+        }
+      }
+    function occupiedFar(m, x, side) {
+      return plan.lots.some((l) => l.side === side && Math.hypot(m - l.m, x - l.x) < l.radius + 5)
+    }
     leaf.finish(root, plants, true)
     const cross = (m) => {
       const pt = road.point(m),
@@ -661,6 +820,31 @@ class Chunk {
         mesh(root, box, asphalt, loc(m, side * (e + 27), -0.12), 54, 0.23, 9, ang)
         mesh(root, box, stripe, loc(m, side * (e + 27), 0.008), 53, 0.018, 0.12, ang)
       }
+    }
+    blocks({ road, s, end, root, Surface, loc, add, sign, peds: this.peds })
+    for (const h of road.hubs) {
+      const q = h.entry - (h.high ? 110 : 32)
+      if (q >= s && q < end)
+        sign(
+          q,
+          road.at(q).edge + 5.6,
+          (h.high ? 'EXIT ' + (h.exit || '') : 'LOCAL') + '  ↗',
+          h.name.slice(0, 21),
+          '#106446',
+          6,
+          2.6,
+        )
+      const start = h.entry + (h.high ? 44 : 16)
+      if (start >= s && start < end)
+        sign(
+          start,
+          h.high ? h.e + 8 : h.e + 6,
+          h.name,
+          h.services ? 'GAS  •  FOOD  ↗' : 'TOWN  ↗',
+          h.services ? '#164b8b' : '#136646',
+          4.5,
+          1.9,
+        )
     }
     if (plan.sideStreet !== null) cross(plan.sideStreet)
     for (let [from, to, kind, name] of spans) {
@@ -685,17 +869,43 @@ class Chunk {
         sign(m - 50, edge + 5, 'GAS  •  REST', 'NEXT RIGHT', '#174b8b')
       if (m < s || m >= end) continue
       if (stop.type === 'service') {
+        const rest = stop.name === 'Highway rest area'
+        const scale = rest && r.highway && rand(m + 77) < 0.47
+        const off = r.highway ? 31 : 20
+        const y = -road.point(m).a
+        mesh(root, box, asphalt, loc(m, edge + off * 0.61, -0.09), off + 10, 0.19, 58, y)
         add(
           road.id.startsWith('66') ? 'vintage-gas-station' : 'modern-gas-station',
           m,
-          edge + 16,
+          edge + off,
           15,
           -pi / 2,
           'foot',
+          0.04,
         )
-        mesh(root, box, asphalt, loc(m, edge + 12, -0.105), 17, 0.21, 45, -road.point(m).a)
-        sign(m + 12, edge + 8, 'REST AREA', 'FUEL  •  24H', '#134c91')
-        add('wooden-park-bench', m + 18, edge + 8, 1.7, -pi / 2, 'foot')
+        sign(m + 17, edge + 8, rest ? 'REST AREA' : 'SERVICES', 'FUEL  •  24H', '#134c91')
+        for (const i of [-1, 1]) {
+          add('wooden-park-bench', m + 20 * i, edge + off - 2, 1.7, -pi / 2, 'foot')
+          add('tree_small_02', m + 26 * i, edge + off, 6 + rand(m + i) * 4, 0, 'y', -0.15)
+          add('modern-led-street-light', m + 13 * i, edge + off - 7, 6, pi / 2)
+        }
+        for (let i = 0; i < 6; i++)
+          mesh(root, box, paint, loc(m - 18 + i * 3, edge + 12, 0.025), 5, 0.022, 0.1, y)
+        add('black-suv', m - 16.5, edge + 12, 4.65, -pi / 2, 'foot', 0.03)
+        if (rest) {
+          add('bus-stop-shelter', m + 22, edge + off - 8, 5, -pi / 2, 'foot')
+          add('metal-street-trash-can', m + 19, edge + off - 7, 1.13)
+          add('white-delivery-van', m + 9, edge + 15, 5.5, pi, 'foot', 0.05)
+        }
+        if (scale) {
+          sign(m - 26, edge + 9, 'WEIGH STATION', 'TRUCKS  ↗', '#126444', 5, 2)
+          mesh(root, box, asphalt, loc(m, edge + 44, -0.08), 19, 0.186, 81, y)
+          mesh(root, box, pale, loc(m, edge + 42, 0.078), 4.1, 0.135, 17, y)
+          mesh(root, box, steel, loc(m, edge + 42, 0.147), 3.8, 0.04, 14, y)
+          add('industrial-metal-warehouse', m, edge + 52, 11, -pi / 2, 'foot')
+          add('orange-dump-truck', m, edge + 42, 8, pi, 'foot', 0.17)
+          sign(m + 13, edge + 45, 'SCALE', 'STOP HERE', '#164e61', 2.6, 1.4, 2.5)
+        }
         this.peds.push([m - 9, edge + 8])
       } else {
         cross(m)
@@ -737,20 +947,38 @@ class Chunk {
         continue
       const e = road.at(m)
       if (['exit', 'merge', 'fork'].includes(kind)) {
-        const side = kind === 'merge' ? -1 : 1
-        const a = -road.point(m).a
-        mesh(root, box, asphalt, loc(m + side * 24, e.edge + 7, -0.16), 5, 0.32, 70, a - side * 0.26)
-        if (kind !== 'merge')
-          sign(
-            m - 25,
-            e.edge + 5,
-            exit ? 'EXIT ' + exit : 'JUNCTION',
-            (name || 'Keep on route').slice(0, 22) + '  ↗',
-          )
-      } else if (!highway) cross(m)
+        if (!road.hub(m, 60) && kind !== 'merge' && name)
+          sign(m - 25, e.edge + 5, 'THROUGH ROUTE', name.slice(0, 22))
+      } else if (!highway && !road.hub(m, 20)) cross(m)
+    }
+    for (const [q, code] of road.states) {
+      let pos = q
+      if (pos < 60) continue
+      const span = road.structureAt(pos, 10)
+      if (span) pos = span[1] + 21
+      if (pos >= s && pos < end) {
+        const states =
+          'MA Massachusetts|NY New York|PA Pennsylvania|OH Ohio|IN Indiana|IL Illinois|IA Iowa|NE Nebraska|WY Wyoming|MT Montana|ID Idaho|OR Oregon|RI Rhode Island|CT Connecticut|CO Colorado|UT Utah|NV Nevada|CA California|NJ New Jersey|WV West Virginia|WI Wisconsin|MN Minnesota|SD South Dakota|WA Washington|MD Maryland|DC Washington DC|VA Virginia|MO Missouri|KS Kansas|OK Oklahoma|TX Texas|NM New Mexico|AZ Arizona'
+        const label =
+          states
+            .split('|')
+            .find((x) => x.startsWith(code + ' '))
+            ?.slice(3) || code
+        sign(
+          pos,
+          road.at(pos).edge + 6,
+          code === 'CO' ? 'Welcome to Colorful' : 'Welcome to',
+          label.toUpperCase(),
+          ['CO', 'WY', 'AZ', 'NM'].includes(code) ? '#754d2e' : '#144d83',
+          6.8,
+          3,
+          3.35,
+        )
+      }
     }
     for (let t of road.towns)
-      if (t[0] - 940 >= s && t[0] - 940 < end) sign(t[0] - 940, road.at(t[0] - 940).edge + 5, 'Welcome to', t[1])
+      if (t[0] - 940 >= s && t[0] - 940 < end)
+        sign(t[0] - 940, road.at(t[0] - 940).edge + 5, 'Welcome to', t[1])
     world.scene.add(root)
   }
   setDetail(show, density) {
@@ -784,11 +1012,13 @@ class Chunk {
           }
         })
         .catch(console.warn)
-    for (let key of new Set(this.specs.map((p) => p[0]))) {
-      const specs = this.specs.filter((a) => a[0] === key)
+    const items = this.specs.concat(this.workSpecs)
+    for (let key of new Set(items.map((p) => p[0]))) {
+      const specs = items.filter((a) => a[0] === key)
       model(key)
         .then(({ parts, size }) => {
           if (!this.active || this.detail !== group) return
+          fitBay(group, key, specs, size)
           for (let { geo, mat } of parts) {
             const batch = new T.InstancedMesh(geo, mat, specs.length)
             specs.forEach(([, p, k, a, mode, tint, stretch], i) => {
@@ -801,18 +1031,22 @@ class Chunk {
               batch.setMatrixAt(i, matrix)
               if (tint !== 0xffffff) batch.setColorAt(i, new T.Color(tint))
             })
+            if (this.workSpecs.includes(specs[0])) batch.userData.work = true
             batch.castShadow = batch.receiveShadow = true
             const maxSize = Math.max(...specs.map((x) => x[2]))
-            if (maxSize < 10) this.ranges.push({ batch, limit: maxSize < 2.4 ? 142 : maxSize < 6 ? 217 : 300 })
+            if (maxSize < 10)
+              this.ranges.push({ batch, limit: maxSize < 2.4 ? 142 : maxSize < 6 ? 217 : 300 })
             group.add(batch)
           }
         })
         .catch(console.warn)
     }
-    for (let [s, x] of this.peds) {
-      for (let i = 0; i < Math.ceil(density * 3); i++) {
+    for (let [s, x, stop] of this.peds) {
+      for (let i = 0; i < Math.ceil(density * (stop ? 1 : 3)); i++) {
         model(
-          (i + Math.floor(s / 53)) % 2 ? 'crowd_spectator_woman_pink_tshirt' : 'crowd_spectator_man_blue_tshirt',
+          (i + Math.floor(s / 53)) % 2
+            ? 'crowd_spectator_woman_pink_tshirt'
+            : 'crowd_spectator_man_blue_tshirt',
         ).then((g) => {
           if (!this.active || this.detail !== group) return
           const object = clone(g.scene),
@@ -823,7 +1057,7 @@ class Chunk {
           object.scale.multiplyScalar(1.76 / (bounds.max.y - bounds.min.y))
           mixer.clipAction(clip).play()
           group.add(object)
-          this.walkers.push({ object, mixer, s, x, phase: i * 5.6 + rand(s) * 9 })
+          this.walkers.push({ object, mixer, s, x, stop, phase: i * 5.6 + rand(s) * 9 })
         })
       }
     }
@@ -832,6 +1066,10 @@ class Chunk {
     const distance = Math.abs(this.index * 150 + 75 - sim.car.s)
     const eco = sim.settings.quality === 'Eco'
     for (const { batch, limit } of this.ranges) batch.visible = distance < limit * (eco ? 0.77 : 1) + 65
+    for (const b of this.root.children) if (b.userData.range) b.visible = distance < b.userData.range + 65
+    this.zoneGroup.visible = !!sim.settings.events
+    if (this.workSpecs.length && this.detail)
+      for (const b of this.detail.children) if (b.userData.work) b.visible = !!sim.settings.events
     for (const { lane, item, scale } of this.localCars) {
       const { speed, reach, phase, dir, point, m, volume } = lane
       const density = sim.settings.density ?? 0.5,
@@ -870,8 +1108,20 @@ class Chunk {
       let phase = (sim.time * 1.2 + w.phase) % 32,
         k = phase < 16 ? phase : 32 - phase,
         p = sim.road.point(w.s + k - 8, w.x)
+      if (w.stop) {
+        const red = sim.light(w.stop) === 'red'
+        if (red && !w.red && sim.lightPhase(w.stop) < 30) {
+          w.started = sim.time
+          w.dir = -(w.dir || 1)
+        }
+        w.red = red
+        const t = clamp((sim.time - (w.started ?? -100)) / 13)
+        p = sim.road.point(w.s, (w.dir || 1) * (2 * t - 1) * w.x)
+        w.mixer.timeScale = t < 1 ? 1 : 0
+        phase = w.dir > 0 ? 0 : 17
+      }
       w.object.position.set(p.x - this.origin.x, p.y - this.origin.y + 0.11, p.z - this.origin.z)
-      w.object.rotation.y = -p.a + (phase < 16 ? pi : 0)
+      w.object.rotation.y = -p.a + (w.stop ? -pi / 2 : 0) + (phase < 16 ? pi : 0)
       w.mixer.update(dt)
     }
   }
@@ -899,47 +1149,11 @@ export class World {
     this.scene = scene
     this.sim = sim
     this.live = new Map()
+    this.far = new Map()
     this.work = new T.Group()
     scene.add(this.work)
     this.basin = mesh(scene, box, grassMap.grass_ground, new V(0, -24, 0), 3900, 4, 3900)
-    const land = new T.PlaneGeometry(4600, 4600, 100, 100)
-    land.rotateX(-pi / 2)
-    const attr = land.attributes.position
-    for (let i = 0; i < attr.count; i++) {
-      const x = attr.getX(i),
-        z = attr.getZ(i),
-        r = Math.hypot(x, z),
-        h = clamp((r - 220) / 1080)
-      attr.setY(
-        i,
-        -23 +
-          h *
-            (225 +
-              Math.sin(0.011 * x + 0.002 * z) * 101 +
-              Math.sin(z * 0.017 + x * 0.006) * 53 +
-              Math.sin(x * 0.037 - z * 0.03) * 17 +
-              rand(i) * 25),
-      )
-      land.attributes.uv.setXY(i, x / 150, z / 150)
-    }
-    land.computeVertexNormals()
-    this.hillMat = grassMap.rock_face.clone()
-    this.hillMat.fog = false
-    this.hillMat.onBeforeCompile = (shader) => {
-      shader.uniforms.hazeTone = { value: scene.fog?.color ?? new T.Color(0xc1d5e4) }
-      shader.fragmentShader =
-        'uniform vec3 hazeTone;\n' +
-        shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-     float haze=smoothstep(115.,2400.,length(vViewPosition));
-     outgoingLight=mix(outgoingLight,hazeTone,.29+.6*haze);
-     #include <opaque_fragment>
-   `,
-        )
-    }
-    this.hills = new T.Mesh(land, this.hillMat)
-    scene.add(this.hills)
+    this.horizon = new Horizon(scene, grassMap.rock_face.map)
   }
   update(dt, weather) {
     const sim = this.sim,
@@ -948,6 +1162,33 @@ export class World {
       current = Math.floor(s / chunkLength)
     const pivot = (this.pivot = road.point(s, car.x)),
       reg = road.region(s)
+    if (this.lastSection !== current) {
+      this.lastSection = current
+      for (const [i, o] of this.far)
+        if (i <= current + 7 || i > current + 26) {
+          o.root.removeFromParent()
+          for (const child of o.root.children) child.geometry.dispose()
+          this.far.delete(i)
+        }
+      for (let i = current + 8; i <= current + 26; i++) {
+        if (this.far.has(i) || i * 150 > road.length) continue
+        const s = i * 150,
+          origin = road.point(s + 75),
+          root = new T.Group()
+        this.far.set(i, { origin, root })
+        const plan = section(road, i)
+        if (!plan.sides.some((z) => z.urban || z.dense > 0.39 || z.kind === 'industry')) continue
+        const loc = (m, l, h) => {
+          const p = road.point(m, l)
+          return new V(p.x - origin.x, p.y - origin.y + h, p.z - origin.z)
+        }
+        const overhead = road.overpasses.filter((m) => m > s - 115 && m < s + 265)
+        streetscape({ root, Surface, loc, road, index: i, s, plan, overhead, skyOnly: true })
+        this.scene.add(root)
+      }
+    }
+    for (const { origin: o, root } of this.far.values())
+      root.position.set(o.x - pivot.x, o.y - pivot.y, o.z - pivot.z)
     for (let [i, c] of this.live)
       if (i < current - 3 || i > current + 7) {
         c.dispose()
@@ -959,31 +1200,23 @@ export class World {
         o = c.origin
       c.root.position.set(o.x - pivot.x, o.y - pivot.y, o.z - pivot.z)
       c.setDetail(
-        i >= current - (settings.quality === 'Eco' ? 1 : 2) && i <= current + (settings.quality === 'Eco' ? 2 : 3),
+        i >= current - (settings.quality === 'Eco' ? 1 : 2) &&
+          i <= current + (settings.quality === 'Eco' ? 2 : 3),
         settings.peds,
       )
       c.update(sim, dt)
     }
+    breeze(sim.time, weather)
+    roomLight(weather.night)
     districtLight(weather.night, weather.cover)
-    const m = reg.desert ? grassMap.dry_ground_rocks : reg.field ? grassMap.withered_grass : grassMap.grass_ground
+    const m = reg.desert
+      ? grassMap.dry_ground_rocks
+      : reg.field
+        ? grassMap.withered_grass
+        : grassMap.grass_ground
     water.normalMap.offset.set(sim.time * 0.008, sim.time * 0.016)
     this.basin.material = m
-    this.hillMat.map = (reg.alpine || reg.desert ? grassMap.rock_face : m).map
-    this.hillMat.fog = weather.mist > 0.2 || weather.dust > 0.2
-    const flatCountry = reg.field || reg.coast || reg.prairie || reg.state === 'IL' || reg.state === 'IN'
-    this.hills.scale.y = mix(
-      this.hills.scale.y,
-      reg.alpine
-        ? 1.1 + clamp(reg.relief / 390)
-        : reg.desert
-          ? 0.81
-          : flatCountry
-            ? 0.048 + clamp(reg.relief / 840, 0, 0.18)
-            : 0.16 + clamp(reg.relief / 390),
-      !this.placed || dt === 0 ? 1 : Math.min(1, 0.015 + dt * 0.73),
-    )
-    this.placed = true
-    this.hills.position.y = -22 + 21 * this.hills.scale.y
+    this.horizon.update(road, s, pivot, reg, weather)
     const white = reg.tunnel ? 0 : weather.cover,
       wet = reg.tunnel ? 0 : weather.wet
     surfaceState.snowDepth.value = white
@@ -993,7 +1226,7 @@ export class World {
     asphalt.roughness = 0.92 - 0.49 * wet
     asphalt.metalness = 0.02 + 0.22 * wet
     asphalt.color
-      .set(0xa19e9d)
+      .set(reg.desert ? 0xb0a59c : reg.highway ? 0xb7b5b0 : 0xa19e9d)
       .multiplyScalar(1 - 0.41 * wet)
       .lerp(new T.Color(0xffffff), white)
     paint.color.set(0xfff8e8).multiplyScalar(1 - 0.35 * wet)
@@ -1002,18 +1235,34 @@ export class World {
       .lerp(new T.Color(0xffffff), white)
       .multiplyScalar(1 + white * 2.2)
     for (let mat of Object.values(grassMap)) mat.color.setScalar(0.9 + white * 2.1)
-    plants.emissiveIntensity = 1 - weather.night * 0.97
-    for (let mat of nightGlass) mat.emissiveIntensity = 0.02 + weather.night * 0.53
+    plants.emissiveIntensity = 2.2 - weather.night * 2.16
+    for (let mat of nightGlass) mat.emissiveIntensity = 0.02 + weather.night * 0.16
     lamps.color.set(weather.night > 0.35 ? 0xffedbc : 0xc8c8bc)
     const events = sim.events.filter((e) => e.type === 'work')
     if (events.map((e) => e.s).join() !== this.eventKey) {
       this.eventKey = events.map((e) => e.s).join()
+      for (const child of this.work.children) child.dispose()
       this.work.clear()
-      for (let ev of events)
-        for (let t = 0; t <= ev.length; t += 5) {
-          let p = road.point(ev.s + t, ev.x - 1.42 * clamp(t / 20))
-          mesh(this.work, cone, orange, new V(p.x, p.y + 0.5, p.z), 1, 1, 1)
-          mesh(this.work, cone, paint, new V(p.x, p.y + 0.61, p.z), 0.75, 0.2, 0.75)
+      const drums = []
+      for (const ev of events)
+        for (let t = -50; t <= ev.length; t += ev.closed ? 10 : 7) {
+          const u = clamp((t + 50) / 94)
+          const x = ev.x + (ev.closed ? 3.1 - 4.54 * u : -0.36)
+          drums.push(road.point(ev.s + t, x))
+        }
+      if (drums.length)
+        for (const [geo, mat, dy, sz] of [
+          [baseRing, dark, 0.055, 1],
+          [drum, orange, 0.54, 1],
+          [drum, paint, 0.51, 0.147],
+          [drum, paint, 0.849, 0.146],
+        ]) {
+          const batch = new T.InstancedMesh(geo, mat, drums.length)
+          const scale = mat === paint ? (dy > 0.6 ? 0.96 : 1.04) : 1
+          drums.forEach((p, i) =>
+            batch.setMatrixAt(i, new T.Matrix4().makeScale(scale, sz, scale).setPosition(p.x, p.y + dy, p.z)),
+          )
+          this.work.add(batch)
         }
     }
     this.work.position.set(-pivot.x, -pivot.y, -pivot.z)
@@ -1022,10 +1271,14 @@ export class World {
   dispose() {
     for (let c of this.live.values()) c.dispose()
     this.live.clear()
+    for (const { root } of this.far.values()) {
+      root.removeFromParent()
+      for (const child of root.children) child.geometry.dispose()
+    }
+    this.far.clear()
+    for (const b of this.work.children) b.dispose()
     this.work.removeFromParent()
     this.basin.removeFromParent()
-    this.hills.removeFromParent()
-    this.hills.geometry.dispose()
-    this.hillMat.dispose()
+    this.horizon.dispose()
   }
 }

@@ -1,3 +1,5 @@
+import { eventsNear } from './maintenance.js'
+import { surface, townTraffic } from './towns.js'
 // ROUTE vehicle and traffic simulation. Local road coordinates in metres, SI
 // forces, positive x and steering to the driver's right. All specs are estimates
 // for gameplay, independent of any manufacturer's specifications.
@@ -376,6 +378,7 @@ export class Sim {
       ay: 0,
       shiftTime: 0,
     }
+    this.local = []
     this.traffic = []
     this.events = []
     this.time = 0
@@ -422,6 +425,9 @@ export class Sim {
   }
   canService() {
     const { s, v } = this.car
+    const h = this.road.hub?.(s)
+    if (h?.services && Math.abs(s - h.m + 40) < 29 && Math.abs(this.car.x - h.front) < 8)
+      return Math.abs(v) < 0.7
     return Math.abs(v) < 0.7 && (s < 55 || s >= this.end - 55 || this._serviceAt(s, 55))
   }
   refuel() {
@@ -501,6 +507,7 @@ export class Sim {
     this.status = 'Manual'
   }
   toggleAuto() {
+    if (this.car.x > edge(this._at(this.car.s)) + 1) this.recover()
     const c = this.car
     if (c.auto) {
       this._manual()
@@ -562,9 +569,12 @@ export class Sim {
     if (!this.car.auto) this.toggleAuto()
     return true
   }
+  lightPhase(stop) {
+    return (this.time + hash(stop.s + 11) * 44) % 44
+  }
   light(stop) {
     if (stop.type === 'stop' || (this.settings.events && hash(stop.s) < 0.025)) return 'stop'
-    const phase = (this.time + hash(stop.s + 11) * 44) % 44
+    const phase = this.lightPhase(stop)
     return phase < 25 ? 'green' : phase < 28 ? 'amber' : 'red'
   }
   // A decision to proceed on amber is latched through the junction. A parked
@@ -610,27 +620,16 @@ export class Sim {
     this._eventKey = key
     this._enabled = enabled
     this.events.length = 0
-    if (enabled)
-      for (let i = Math.floor((s - 950) / 6800); i <= Math.floor((s + 1050) / 6800); i++) {
-        const at = i * 6800 + 1300 + hash(i + 7) * 4100
-        if (at < 500 || at > this.road.length - 500 || Math.abs(at - s) > 920) continue
-        if (this._serviceAt(at, 350)) continue
-        const r = this._at(at),
-          length = 65 + Math.floor(hash(i + 14) * 70)
-        const work = hash(i + 31) < 0.66
-        const closed = work && r.lanes > 1 && this._at(at + length + 60).lanes === r.lanes
-        this.events.push({
-          s: at,
-          x: closed ? laneX(r, r.lanes - 1) : edge(r) + 1.38,
-          type: work ? 'work' : 'breakdown',
-          length: work ? length : 6,
-          closed,
-        })
-      }
+    if (enabled) this.events.push(...eventsNear(this.road, s))
     this.traffic = this.traffic.filter((v) => !v.broken || this.events.some((e) => e.s === v.s))
     for (const e of this.events)
-      if (e.type === 'breakdown' && !this.traffic.some((t) => t.broken && t.s === e.s)) {
-        this.traffic.push({ ...baseCar(3, e.s, e.x, 1), broken: true, signal: 2 })
+      if (e.type !== 'work' && !this.traffic.some((t) => t.broken && t.s === e.s)) {
+        this.traffic.push({
+          ...baseCar(e.type === 'radar' ? 8 : 3, e.s, e.x, 1),
+          radar: e.type === 'radar',
+          broken: true,
+          signal: e.type === 'radar' ? 0 : 2,
+        })
       }
   }
   _spawn(initial = false) {
@@ -640,7 +639,8 @@ export class Sim {
     const day = o.hour < 5 || o.hour >= 22 ? 0.54 : o.hour < 7 || o.hour >= 19 ? 0.77 : 1
     const n = Math.ceil((14 + 13 * r.urban + 3 * r.lanes) * o.density * day)
     this.traffic = this.traffic.filter(
-      (t) => t.broken || (n > 0 && t.s > c.s - 430 && t.s < c.s + 680 && t.s > -3 && t.s < this.road.length + 5),
+      (t) =>
+        t.broken || (n > 0 && t.s > c.s - 430 && t.s < c.s + 680 && t.s > -3 && t.s < this.road.length + 5),
     )
     let count = n - this.traffic.length
     for (let i = 0; count > 0 && i < (initial ? 100 : 9); i++) {
@@ -833,11 +833,15 @@ export class Sim {
         next--
       else if (c.lane < outer && (!isPlayer || o.keepRight) && blocked > 300) {
         const right = this._sense(c, dir * laneX(r, c.lane + 1))
-        if (right.front > Math.max(40, v * 3) || (right.speed >= desired - 0.65 && right.front > v * 1.8)) next++
+        if (right.front > Math.max(40, v * 3) || (right.speed >= desired - 0.65 && right.front > v * 1.8))
+          next++
       }
       if (next !== c.lane) {
         const candidate = this._sense(c, dir * laneX(r, next))
-        if (this._safe(c, candidate) && (urgent || yielding || next > c.lane || candidate.front > g.front + 6)) {
+        if (
+          this._safe(c, candidate) &&
+          (urgent || yielding || next > c.lane || candidate.front > g.front + 6)
+        ) {
           c.lane = next
           c.changeAt = this.time + 6.5
         } else if (urgent) {
@@ -866,7 +870,9 @@ export class Sim {
       rel = v - g.speed
     const match = (g.speed + (gap - v * headway) * 0.39 * response - v) * 1.35
     const brake =
-      rel > 0 && gap < (rel * rel) / (2 * comfort) + v * 0.6 ? (-rel * rel) / Math.max(0.1, 2 * gap) : Infinity
+      rel > 0 && gap < (rel * rel) / (2 * comfort) + v * 0.6
+        ? (-rel * rel) / Math.max(0.1, 2 * gap)
+        : Infinity
     return Math.min(match, brake)
   }
   _stopAcc(v, d, comfort) {
@@ -928,7 +934,11 @@ export class Sim {
     if (t.emergency) goal *= 1.08
     const junction = this._junction(t)
     const stop = Math.min(junction?.d ?? Infinity, obstruction, t.parking ? (t.parkAt - t.s) * dir : Infinity)
-    const acc = Math.min((goal - v) * 1.2, this._follow(leader, v, t.gap, 1, 2.6), this._stopAcc(v, stop, 2.6))
+    const acc = Math.min(
+      (goal - v) * 1.2,
+      this._follow(leader, v, t.gap, 1, 2.6),
+      this._stopAcc(v, stop, 2.6),
+    )
     t.acc = clamp(acc, -7.2 * o.grip, VEHICLES[t.model].mass > 3000 ? 1.25 : 2.2)
     t.brake = t.acc < -0.45
     t.lights = o.hour < 6 || o.hour > 18.75 || o.grip < 0.85 ? 1 : 0
@@ -964,7 +974,7 @@ export class Sim {
     if (!c.auto) {
       const g = this._sense(c, c.x, false)
       this._safety = Infinity
-      if (o.brakeAssist && c.gear > 0 && c.v > 0) {
+      if (c.x < edge(r) + 0.4 && o.brakeAssist && c.gear > 0 && c.v > 0) {
         if (
           g.front < Math.max(4, (v - g.speed) ** 2 / Math.max(1, 1.25 * m.braking * grip) + v * 0.55) &&
           g.speed < v
@@ -1158,7 +1168,7 @@ export class Sim {
       const ws = c.s + axle * m.wheelbase * 0.5
       const wx = c.x + side * track * 0.5 + axle * m.wheelbase * 0.5 * Math.sin(c.yaw)
       const shoulder = Math.abs(wx) - edge(r)
-      const terrain = shoulder > 1.4 && !this._serviceAt(c.s, 105)
+      const terrain = !this.road.hub?.(c.s) && shoulder > 1.4 && !this._serviceAt(c.s, 105)
       const rough = terrain ? 0.025 : shoulder > 0 ? 0.005 : 0.001
       const bump = rough * (Math.sin(ws * 2.5 + side) + 0.36 * Math.sin(ws * 6.1 + wx))
       const transfer =
@@ -1180,7 +1190,7 @@ export class Sim {
     this._steering(dt, r, input, m)
     const { traction, rolling } = this._contacts(dt, r, m)
     const force = this._driveForce(m, dt, !o.manual || c.auto)
-    const gravity = (m.mass * G * r.grade) / Math.sqrt(1 + r.grade * r.grade)
+    const gravity = (m.mass * G * r.grade * Math.cos(c.yaw)) / Math.sqrt(1 + r.grade * r.grade)
     const resistance = rolling + 0.6125 * m.drag * v * v + Math.min(v, 6) * m.mass * 0.018
     let gas = clamp(input.gas || 0, 0, 1),
       brake = clamp(input.brake || 0, 0, 1)
@@ -1192,7 +1202,7 @@ export class Sim {
         gas = 0
         brake = 1
       }
-    } else if (o.brakeAssist && this._safety < 0 && !gas)
+    } else if (c.x < edge(r) + 0.4 && o.brakeAssist && this._safety < 0 && !gas)
       brake = Math.max(brake, clamp(-this._safety / m.braking, 0, 1))
     if (c.park || input.handbrake) {
       gas = 0
@@ -1207,7 +1217,9 @@ export class Sim {
     const steeringCurvature = Math.tan(c.steer) / m.wheelbase
     const requestedLat = v * v * steeringCurvature * m.mass
     const requestedLong = drive - braking
-    const maxLong = Math.sqrt(Math.max(0, traction ** 2 - Math.min(Math.abs(requestedLat), traction * 0.8) ** 2))
+    const maxLong = Math.sqrt(
+      Math.max(0, traction ** 2 - Math.min(Math.abs(requestedLat), traction * 0.8) ** 2),
+    )
     const long = clamp(requestedLong, -maxLong, maxLong)
     const maxLat = Math.sqrt(Math.max(0, traction * traction - long * long)) * (input.handbrake ? 0.36 : 1)
     const lat = clamp(requestedLat, -maxLat, maxLat)
@@ -1222,11 +1234,15 @@ export class Sim {
     const speed = (prev + c.v) * 0.5
     const lateralAccel = lat / m.mass
     const k = v > 0.2 ? lateralAccel / (v * v) : steeringCurvature
-    const dyaw = (k - r.curve) * speed * dt
+    const local = !c.auto && this.road.hub?.(c.s, 7)
+    const correction = local ? Math.max(0.51, 1 - r.curve * c.x) : 1
+    const dyaw = (k - r.curve * (local ? Math.cos(c.yaw) / correction : 1)) * speed * dt
     const mid = c.yaw + dyaw * 0.5
-    c.yaw = clamp(c.yaw + dyaw, -1.22, 1.22)
+    c.yaw = local
+      ? Math.atan2(Math.sin(c.yaw + dyaw), Math.cos(c.yaw + dyaw))
+      : clamp(c.yaw + dyaw, -1.22, 1.22)
     c.x += speed * Math.sin(mid) * dt
-    c.s = clamp(c.s + speed * Math.cos(mid) * dt, 0, this.road.length)
+    c.s = clamp(c.s + (speed * Math.cos(mid) * dt) / correction, 0, this.road.length)
     c.odo += Math.abs(speed) * dt
     if ((c.s === 0 && c.v < 0) || (c.s === this.road.length && c.v > 0)) c.v = 0
     const relax = 1 - Math.exp(-dt * 7.3)
@@ -1239,7 +1255,8 @@ export class Sim {
       const w = c.wheels[i]
       w.slip = c.slip * Math.sign(requestedLong)
       w.spin +=
-        (speed * (1 - (i % 2 ? 1 : -1) * 0.42 * m.width * k) * (1 + clamp(w.slip, -0.7, 0.65)) * dt) / m.radius
+        (speed * (1 - (i % 2 ? 1 : -1) * 0.42 * m.width * k) * (1 + clamp(w.slip, -0.7, 0.65)) * dt) /
+        m.radius
     }
     // Mechanical work / estimated tank-to-wheel energy per litre + idle.
     c.fuel = Math.max(
@@ -1262,7 +1279,21 @@ export class Sim {
     const shoulder = this._serviceAt(c.s, 108) ? 4.5 : 2.85
     const right = edge(r) + shoulder - m.width * 0.5
     const left = r.median > 0.5 ? r.median + m.width * 0.5 - 0.2 : -right
-    if (c.x < left || c.x > right) {
+    const hub = c.x > right && this.road.hub?.(c.s, 6)
+    if (hub) {
+      const p = surface(hub, c.s, c.x),
+        allow = p.width - m.width * 0.45 + 0.55
+      if (p.dist > allow) {
+        const k = allow / p.dist
+        const x = p.x + (c.x - p.x) * k
+        if (x < right || p.dist - allow > c.x - right) c.x = right
+        else {
+          c.x = x
+          c.s = p.s + (c.s - p.s) * k
+        }
+        c.v *= 0.95
+      }
+    } else if (c.x < left || c.x > right) {
       const side = c.x > right ? 1 : -1
       c.x = clamp(c.x, left, right)
       if (c.v * Math.sin(c.yaw) * side > 0) {
@@ -1346,7 +1377,11 @@ export class Sim {
     const c = this.car
     if (
       c.auto &&
-      (Math.abs(input.steer || 0) > 0.055 || input.gas > 0.03 || input.brake > 0.03 || input.handbrake || c.park)
+      (Math.abs(input.steer || 0) > 0.055 ||
+        input.gas > 0.03 ||
+        input.brake > 0.03 ||
+        input.handbrake ||
+        c.park)
     ) {
       this._manual()
       this._nextPlan = 0
@@ -1370,6 +1405,7 @@ export class Sim {
       }
       this._move(h, r, input)
       this._advanceTraffic(h)
+      townTraffic(this, h)
       this._collide(r)
       if (!this.arrived && (c.s >= this.end || (c.auto && this.end - c.s < 0.56 && c.v < 0.46))) {
         this.arrived = true

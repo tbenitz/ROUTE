@@ -85,6 +85,21 @@ function init() {
       ctx.restore()
     }
   }
+  // Reuse the same envelopes at long range. Scale only the fog
+  // coordinate, keeping the geometry and its depth exactly the same.
+  materials.roof = materials.trim.clone()
+  for (const mat of [materials.masonry, materials.roof])
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <fog_vertex>',
+        `
+    #include <fog_vertex>
+    #ifdef USE_FOG
+      vFogDepth*=.34;
+    #endif
+    `,
+      )
+    }
   materials.masonry.map = canvas(1024, (x, n) => windows(x, n, false))
   materials.masonry.emissiveMap = canvas(1024, (x, n) => windows(x, n, true))
   materials.masonry.emissive.set(0xffe4c3)
@@ -117,7 +132,13 @@ export function districtLight(night, snow) {
   materials.masonry.emissiveIntensity = night * 0.95
   materials.field.color.setScalar(1 + snow * 1.5)
 }
-const parked = ['silver-sedan-car', 'compact-pickup-truck', 'black-suv', 'white-delivery-van', 'red-sports-car']
+const parked = [
+  'silver-sedan-car',
+  'compact-pickup-truck',
+  'black-suv',
+  'white-delivery-van',
+  'red-sports-car',
+]
 const vehicleTints = [0xfffcf2, 0xfdfbf5, 0x899aa5, 0xa6a29a, 0xb79885, 0x75828b, 0xe7e0d6]
 const walls = [0xfffef6, 0xf2eee9, 0xf1e1cd, 0xe1e3e0, 0xcacbd0, 0xd7c7bb, 0xe8dcd7]
 const extras = [
@@ -149,6 +170,7 @@ export function streetscape({
   overhead,
   grass,
   quality,
+  skyOnly = false,
 }) {
   init()
   const stone = new Surface(),
@@ -159,7 +181,13 @@ export function streetscape({
   function deck(m, x, l, w, h, col) {
     const H = typeof h === 'function' ? h : () => h
     const p = (a, b) => loc(a, b, H(a, b))
-    top(p(m - l / 2, x - w / 2), p(m - l / 2, x + w / 2), p(m + l / 2, x + w / 2), p(m + l / 2, x - w / 2), col)
+    top(
+      p(m - l / 2, x - w / 2),
+      p(m - l / 2, x + w / 2),
+      p(m + l / 2, x + w / 2),
+      p(m + l / 2, x - w / 2),
+      col,
+    )
   }
   function shadow(m, x, l, w, h) {
     shade.panel(
@@ -209,7 +237,7 @@ export function streetscape({
         const k = index * 171 + side * 9643 + i * 17 + row * 103
         if (rand(k + 5) > (core ? 0.94 : urban ? 0.71 : 0.53)) continue
         const m = s + (150 * (i + 0.5)) / n + rand(k + 3) * 6
-        const off = (row ? 123 : 66) + (r.highway ? 16 : 0) + rand(k + 6) * 14
+        const off = (row ? 123 : 66) + (r.highway ? 86 : 0) + rand(k + 6) * 14
         const a = road.at(m)
         if (Math.abs(a.curve) * off > 0.57 || overhead.some((t) => Math.abs(t - m) < 28)) continue
         const span = road.structures.find(([l, h]) => m >= l - 12 && m < h + 12)
@@ -266,6 +294,12 @@ export function streetscape({
         if (floors > 18 && rand(k + 64) < 0.44) beam(P(0, 0, h), P(0, 0, h + 17), 0.36, 0.36, 0x939997)
       }
     }
+  }
+  if (skyOnly) {
+    for (const z of plan.sides) if (z.side !== 1 || !road.hub(s + 75, 105)) skyline(z)
+    city.finish(root, materials.masonry)
+    stone.finish(root, materials.roof)
+    return
   }
   function car(m, x, k, angle, base = 0.06) {
     const j = Math.floor(rand(k + 13) * parked.length)
@@ -339,23 +373,46 @@ export function streetscape({
         deck(m - side * 2, (side * (e + 5.1 + setback)) / 2, 1.1, setback - e - 5.1, 0.045, 0xc8c4b7)
         if (rand(k + 61) > 0.61) car(driveway, side * (e + 8.1), k, (-side * pi) / 2, 0.065)
         if (rand(k + 270) < 0.48)
-          add('tree_small_02', m - 10, side * (e + 7.35), 5.2 + rand(k + 190) * 3.5, rand(k + 145) * 5, 'y', -0.24)
+          add(
+            'tree_small_02',
+            m - 10,
+            side * (e + 7.35),
+            5.2 + rand(k + 190) * 3.5,
+            rand(k + 145) * 5,
+            'y',
+            -0.24,
+          )
         if (rand(k + 312) < 0.21)
           add('wheeled-trash-bin', driveway + 2.42, side * (e + 6.5), 1.03, (side * pi) / 2, 'y', -0.13)
         if (rand(k + 19) > 0.5)
           for (let i = 0; i < 4; i++)
-            add('shrub_02', m - 8 + i * 4.1, side * (x + w * 0.59), 1.7 + rand(k + 169 + i), i * 1.6, 'y', -0.31)
+            add(
+              'shrub_02',
+              m - 8 + i * 4.1,
+              side * (x + w * 0.59),
+              1.7 + rand(k + 169 + i),
+              i * 1.6,
+              'y',
+              -0.31,
+            )
         if (rand(k + 46) < 0.58) {
           const z = side * (e + 6.25)
           beam(loc(driveway - 2.35, z, -0.2), loc(driveway - 2.35, z, 1.07), 0.1, 0.1, 0x7e6048)
-          beam(loc(driveway - 2.35, z - 0.29, 1.06), loc(driveway - 2.35, z + 0.29, 1.06), 0.26, 0.26, 0x39474c)
+          beam(
+            loc(driveway - 2.35, z - 0.29, 1.06),
+            loc(driveway - 2.35, z + 0.29, 1.06),
+            0.26,
+            0.26,
+            0x39474c,
+          )
         }
         if (rand(k + 92) > 0.46) {
           for (let j = 0; j < 6; j++) {
             const q = m + 11.6,
               px = side * (e + 7.6 + j * 3)
             beam(loc(q, px, -0.23), loc(q, px, 1.08), 0.13, 0.13, 0x9d8666)
-            if (j) for (let y of [0.33, 0.9]) beam(loc(q, px, y), loc(q, px - side * 3, y), 0.13, 0.09, 0xa78d6e)
+            if (j)
+              for (let y of [0.33, 0.9]) beam(loc(q, px, y), loc(q, px - side * 3, y), 0.13, 0.09, 0xa78d6e)
           }
         }
       }
@@ -377,12 +434,21 @@ export function streetscape({
       deck(m, (side * (e + 5 + x)) / 2, Math.min(w * 1.18, 26), x - (e + 5), 0.023, 0xaca9a3)
       if (rand(k + 5) > 0.54) {
         const id = extras[[0, 3, 4, 5][Math.floor(rand(k + 19) * 4)]]
-        add(id, m - 4, side * (e + 3.54), id === 'red-fire-hydrant' ? 0.8 : 1.13, (-side * pi) / 2, 'y', 0.094)
+        add(
+          id,
+          m - 4,
+          side * (e + 3.54),
+          id === 'red-fire-hydrant' ? 0.8 : 1.13,
+          (-side * pi) / 2,
+          'y',
+          0.094,
+        )
       }
     }
   }
   for (const z of plan.sides) {
     const side = z.side
+    if (side === 1 && road.hub(s + 75, 105)) continue
     skyline(z)
     if (z.urban && !z.r.highway) {
       // Street trees in sidewalk cutouts, spaced clear of crosswalks and doors.
@@ -427,7 +493,7 @@ export function streetscape({
     if (z.street && z.r.highway && !z.urban) {
       // Local frontage road, with an open grass buffer beside the freeway.
       for (let m = s; m < end; m += 6) {
-        if (onSpan(m, 20) || overhead.some((n) => Math.abs(m - n) < 30)) continue
+        if (blocked(m) || onSpan(m, 20) || overhead.some((n) => Math.abs(m - n) < 30)) continue
         const x = side * (z.r.edge + 17)
         deck(m + 3, x, 6, 7.8, 0.02, 0x625f5e)
         if (m % 12 === 0) deck(m + 1.5, x, 3, 0.13, 0.036, 0xffc153)

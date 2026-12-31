@@ -48,7 +48,7 @@
         <div class="railtitle">
           <span>Choose a highway</span>
           <div></div>
-          <button data-do="plan">View map <i data-i="map"></i></button>
+          <button data-do="review">Realism review</button><button data-do="plan">View map <i data-i="map"></i></button>
         </div>
         <div id="rail"></div>
         <div id="attribution">
@@ -62,7 +62,7 @@
         </div>
       </footer>
     </main>
-    <section id="game" hidden>
+    <section id="game" hidden><canvas id="streets" aria-label="Local streets and westbound ramps" width="320" height="410" hidden></canvas>
       <div class="bar">
         <button id="navbox" data-do="map">
           <span id="badge"></span><span><strong id="position"></strong><small id="distance"></small></span>

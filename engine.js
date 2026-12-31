@@ -34,7 +34,7 @@ export class Engine {
     r.toneMapping = T.ACESFilmicToneMapping
     r.toneMappingExposure = 1.04
     r.shadowMap.type = T.PCFSoftShadowMap
-    this.cam = new T.PerspectiveCamera(42, 1, 0.036, 3300)
+    this.cam = new T.PerspectiveCamera(42, 1, 0.054, 66000)
     this.showroom = new T.Scene()
     this.scene = new T.Scene()
     const light = new T.DirectionalLight(0xffd398, 2.3)
@@ -58,7 +58,7 @@ export class Engine {
     this.rain = new Precipitation(this.scene, windshield)
     this.actors = new Map()
     this.mirror = new T.WebGLRenderTarget(384, 112)
-    this.backCamera = new T.PerspectiveCamera(36, 384 / 112, 0.25, 3100)
+    this.backCamera = new T.PerspectiveCamera(36, 384 / 112, 0.25, 66000)
     this.resize()
     addEventListener('resize', () => {
       this.resize()
@@ -249,7 +249,8 @@ export class Engine {
     const chase = view === 0 || view === 4 || view === 13
     if (chase) {
       this.follow ??= h
-      this.follow += Math.atan2(Math.sin(h - this.follow), Math.cos(h - this.follow)) * (1 - Math.exp(-dt * 7))
+      this.follow +=
+        Math.atan2(Math.sin(h - this.follow), Math.cos(h - this.follow)) * (1 - Math.exp(-dt * 7))
     } else this.follow = null
     if (view === 12) {
       rel.applyAxisAngle(new V(1, 0, 0), clamp(this.lookY, -1.15, 0.14))
@@ -288,25 +289,27 @@ export class Engine {
     c.night = w.night
     c.cover = w.cover
     c.wet = w.wet
-    player.rotation.set(Math.atan(region.grade), -h, 0, 'YXZ')
+    player.rotation.set(Math.atan(region.grade * Math.cos(c.yaw)), -h, 0, 'YXZ')
     player.position.y = 0.042
     player.userData.update(c, dt, interior)
     this.camera(
       Math.min(dt, 0.08),
-      (road.structureAt(c.s, 35)?.[2] === 'tunnel' || road.underpassAt(c.s, 29)) && [4, 11, 12, 13].includes(view)
+      (road.structureAt(c.s, 35)?.[2] === 'tunnel' || road.underpassAt(c.s, 29)) &&
+        [4, 11, 12, 13].includes(view)
         ? 0
         : view,
-      Math.atan(region.grade),
+      Math.atan(region.grade * Math.cos(c.yaw)),
       h,
     )
     this.sky.dome.position.copy(cam.position)
     const spray = []
+    const actors = sim.traffic.concat(sim.local)
     for (let [t, a] of this.actors)
-      if (!sim.traffic.includes(t)) {
+      if (!actors.includes(t)) {
         a.obj?.userData.dispose()
         this.actors.delete(t)
       }
-    for (let t of sim.traffic) {
+    for (let t of actors) {
       if (!this.actors.has(t)) {
         let entry = { obj: null }
         this.actors.set(t, entry)
@@ -323,8 +326,16 @@ export class Engine {
       const p = road.point(t.s, t.x),
         dist = Math.abs(t.s - c.s)
       obj.position.set(p.x - ctr.x, p.y - ctr.y + 0.043, p.z - ctr.z)
-      obj.rotation.set(Math.atan(road.at(t.s).grade) * t.dir, -p.a - t.yaw, 0, 'YXZ')
-      t.lights = w.night > 0.28 || w.rain > 0.2 || w.snow > 0.2 ? 1 : 0
+      obj.rotation.set(Math.atan(road.at(t.s).grade * Math.cos(t.yaw)), -p.a - t.yaw, 0, 'YXZ')
+      t.night = w.night
+      t.lights =
+        road.structureAt(t.s)?.[2] === 'tunnel' ||
+        w.mist > 0.35 ||
+        w.night > 0.28 ||
+        w.rain > 0.2 ||
+        w.snow > 0.2
+          ? 1
+          : 0
       obj.userData.update(t, dt, false, dist)
       if (dist < 45 && Math.abs(t.v) > 4)
         spray.push(
@@ -348,7 +359,7 @@ export class Engine {
       this.lastMirror = sim.time
       const b = this.backCamera
       b.position.set(0, VEHICLES[c.model].height * 0.85, 0)
-      b.rotation.set(-Math.atan(region.grade), -h + Math.PI, 0, 'YXZ')
+      b.rotation.set(-Math.atan(region.grade * Math.cos(c.yaw)), -h + Math.PI, 0, 'YXZ')
       player.visible = false
       r.setRenderTarget(this.mirror)
       r.render(scene, b)

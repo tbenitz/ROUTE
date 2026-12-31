@@ -73,7 +73,7 @@ const shadowGeo = new T.PlaneGeometry(1, 1).rotateX(-PI / 2)
 const glowMap = painted(64, 64, (c) => {
   const g = c.createRadialGradient(32, 32, 0, 32, 32, 32)
   g.addColorStop(0, '#fff')
-  g.addColorStop(0.22, 'rgba(255,255,255,.35)')
+  g.addColorStop(0.22, 'rgba(255,255,255,.43)')
   g.addColorStop(0.53, 'rgba(255,255,255,.09)')
   g.addColorStop(1, 'rgba(255,255,255,0)')
   c.fillStyle = g
@@ -84,7 +84,35 @@ const glowMat = new T.PointsMaterial({
   transparent: true,
   blending: T.AdditiveBlending,
   vertexColors: true,
-  size: 0.83,
+  size: 2.3,
+  depthWrite: false,
+  toneMapped: false,
+})
+glowMat.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader.replace(
+    '#include <logdepthbuf_vertex>',
+    'gl_PointSize=max(gl_PointSize,4.);\n#include <logdepthbuf_vertex>',
+  )
+}
+const beamMat = new T.MeshBasicMaterial({
+  map: painted(128, 256, (c) => {
+    for (let j = 0; j < 256; j++) {
+      const t = j / 256,
+        w = 63 - 41 * t
+      const g = c.createLinearGradient(64 - w, 0, 64 + w, 0)
+      for (const x of [0, 0.25, 0.42, 0.5, 0.58, 0.75, 1])
+        g.addColorStop(
+          x,
+          'rgba(255,239,201,' +
+            Math.sin(Math.PI * x) ** 1.5 * (0.018 + 0.46 * t * t) * Math.min(1, 8 * t, 14 * (1 - t)) +
+            ')',
+        )
+      c.fillStyle = g
+      c.fillRect(0, j, 128, 1)
+    }
+  }),
+  transparent: true,
+  blending: T.AdditiveBlending,
   depthWrite: false,
   toneMapped: false,
 })
@@ -270,7 +298,7 @@ function prepare(i, source) {
     for (let j = 0; j < steps * 2; j += 2) {
       for (const v of [0, 1, 2, 2, 1, 3]) lenses.push({ xyz: faces[j + v], key })
     }
-    points.push({ xyz: [centerX, centerY, sample(centerX, centerY, side) + side * 0.05], key })
+    points.push({ xyz: [centerX, centerY, sample(centerX, centerY, side) + side * 0.135], key })
   }
   for (const sign of [-1, 1]) {
     const side = sign === 1 ? 'r' : 'l'
@@ -339,6 +367,7 @@ function lamps(parent, data) {
     halos = geometry(data.points)
   mesh(parent, surface, lampMat)
   const glow = new T.Points(halos, glowMat)
+  glow.frustumCulled = false
   parent.add(glow)
   const colors = { head: 0, tail: 0, l: 0, r: 0, back: 0, red: 0, blue: 0 }
   const color = new T.Color()
@@ -349,11 +378,12 @@ function lamps(parent, data) {
       const blink = signal !== 0 && t % 0.84 < 0.43
       const lights = s.lights || 0
       const brakes = !!s.brake,
-        reverse = s.gear < 0 || s.v < -0.1
+        reverse = s.gear < 0
       const flashing = s.emergency ? (t % 0.55 < 0.275 ? 1 : 2) : 0
       const night = Math.round((s.night || 0) * 8)
-      const key = lights + 4 * brakes + 8 * reverse + 16 * (blink ? signal + 2 : 0) + 128 * flashing + 512 * night
-      glow.visible = !far && !!(brakes || lights || blink || reverse || flashing)
+      const key =
+        lights + 4 * brakes + 8 * reverse + 16 * (blink ? signal + 2 : 0) + 128 * flashing + 512 * night
+      glow.visible = !!(brakes || lights || blink || reverse || flashing)
       if (prev === key) return
       prev = key
       colors.head = lights === 2 ? 0xffffff : lights ? 0xfff5da : 0x83898e
@@ -372,7 +402,9 @@ function lamps(parent, data) {
           color.set(colors[key])
           if (g === halos)
             color.multiplyScalar(
-              color.r < 0.8 && color.b < 0.8 ? 0 : (0.18 + night * 0.095) * (key === 'tail' && brakes ? 1.4 : 1),
+              color.r < 0.8 && color.b < 0.8
+                ? 0
+                : (0.19 + night * (key === 'head' ? 0.58 : 0.18)) * (key === 'tail' && brakes ? 1.4 : 1),
             )
           else if (color.r < 0.8 && color.b < 0.8) color.multiplyScalar(1 - night * 0.085)
           attr.setXYZ(i, color.r, color.g, color.b)
@@ -420,6 +452,8 @@ export function makeCar(index, player = false) {
     lamp = lamps(fixtures, data)
   const shadow = mesh(root, shadowGeo, shadowMat, 0, 0.036, 0)
   shadow.scale.set(spec.width * 1.57, 1, spec.length * 1.39)
+  const beam = player ? null : mesh(root, shadowGeo, beamMat, 0, 0.048, -10.6)
+  if (beam) beam.scale.set(9, 1, 18)
   let cabin,
     mirror,
     spot,
@@ -444,6 +478,7 @@ export function makeCar(index, player = false) {
   }
   root.userData.update = (s, dt = 0, interior = false, distance = 0) => {
     const far = !player && distance > 52
+    if (beam) beam.visible = distance < 176 && s.night > 0.22 && !!s.lights && !s.radar
     const inside = player && !!interior
     shell.visible = !inside
     detail.visible = !far
@@ -579,7 +614,8 @@ function gauges(spec, accent) {
       if (s.signal !== 1) label('◀', 309, 101, 39, '#80ff9b')
       if (s.signal !== -1) label('▶', 587, 101, 39, '#80ff9b')
     }
-    if (s.lights) label(s.lights === 2 ? 'HIGH' : 'LIGHTS', 681, 287, 19, s.lights === 2 ? '#84baff' : '#67eea6')
+    if (s.lights)
+      label(s.lights === 2 ? 'HIGH' : 'LIGHTS', 681, 287, 19, s.lights === 2 ? '#84baff' : '#67eea6')
     if (s.brake) label('BRAKE', 178, 287, 19, '#ff6847')
     tex.needsUpdate = true
   }
@@ -613,7 +649,12 @@ function trimBatch(parent) {
       return mesh(
         parent,
         combined,
-        new T.MeshStandardMaterial({ roughness: 0.7, metalness: 0.16, vertexColors: true, emissive: 0x050607 }),
+        new T.MeshStandardMaterial({
+          roughness: 0.7,
+          metalness: 0.16,
+          vertexColors: true,
+          emissive: 0x050607,
+        }),
       )
     },
   }
@@ -673,14 +714,24 @@ function interiorKit(root, index, eye) {
   }
   bar(0, -0.609, 1.88, w * 2, 0.892, 0.105, 0.016, ink)
   bar(0, 0.071, 1.874, w * 1.9, 0.427, 0.01, 0, 0x303944)
-  const hoodColor = [0xb41928, 0x9fa6a9, 0x17232d, 0x619bb0, 0xdcdde0, 0x4c8fa8, 0x191c22, 0xebebeb, 0x26292b][
-    index
-  ]
+  const hoodColor = [
+    0xb41928, 0x9fa6a9, 0x17232d, 0x619bb0, 0xdcdde0, 0x4c8fa8, 0x191c22, 0xebebeb, 0x26292b,
+  ][index]
   const overhang = spec.length * 0.5 + eye.z - 0.91
   if (overhang > 0.35) {
     bar(0, -0.38, -0.932 - overhang / 2, w * 1.93, 0.134, overhang, 0.067, hoodColor, -0.075)
     for (const side of [-1, 1])
-      bar(side * w * 0.734, -0.329, -0.941 - overhang / 2, 0.041, 0.034, overhang * 0.86, 0.016, hoodColor, -0.075)
+      bar(
+        side * w * 0.734,
+        -0.329,
+        -0.941 - overhang / 2,
+        0.041,
+        0.034,
+        overhang * 0.86,
+        0.016,
+        hoodColor,
+        -0.075,
+      )
   }
   // Layered padded cowl, instrument shroud and vents.
   bar(0, -0.483, -0.847, w * 2, 0.498, 0.458, 0.058, charcoal)
@@ -735,7 +786,8 @@ function interiorKit(root, index, eye) {
   for (const side of [-1, 1]) {
     rim.pad(side * 0.111, -0.011, 0, 0.124, 0.046, 0.024, 0.01, soft, 0, 0, side * 0.11)
     rim.pad(side * 0.111, -0.007, 0.013, 0.051, 0.033, 0.003, 0.001, ink, 0, 0, side * 0.11)
-    for (let k = -1; k <= 1; k++) rim.pad(side * 0.111 + k * 0.013, -0.006, 0.015, 0.008, 0.004, 0.001, 0, satin)
+    for (let k = -1; k <= 1; k++)
+      rim.pad(side * 0.111 + k * 0.013, -0.006, 0.015, 0.008, 0.004, 0.001, 0, satin)
   }
   rim.pad(0, 0, 0.012, 0.149, 0.108, 0.046, 0.022, charcoal)
   rim.pad(0, 0.009, 0.036, 0.051, 0.025, 0.004, 0.002, satin)
@@ -769,7 +821,15 @@ function interiorKit(root, index, eye) {
   glass(0, mirrorY, -0.693, 0.259, 0.083, 0, [0, 1])
   for (const side of [-1, 1]) {
     bar(side * w, -0.163, -0.704, 0.232, 0.063, 0.081, 0.025, ink)
-    glass(side * (w + 0.102), -0.108, -0.693, 0.168, 0.098, -side * 0.51, side === -1 ? [0.655, 1] : [0, 0.345])
+    glass(
+      side * (w + 0.102),
+      -0.108,
+      -0.693,
+      0.168,
+      0.098,
+      -side * 0.51,
+      side === -1 ? [0.655, 1] : [0, 0.345],
+    )
   }
   cabin.finish()
   const screen = painted(512, 256, (c) => {

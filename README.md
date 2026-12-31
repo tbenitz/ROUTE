@@ -6,6 +6,10 @@ A westbound driving simulator for Chrome with nine vehicles, seven highways, and
 
 ![Opening panorama from the Photoreal Skies collection](assets/open-road.webp)
 
+## Realism review
+
+Open **Realism review** beside View map or from the pause menu. There are 19 test drives with a local checklist and notes. Start with Chicago, release **P**, and take the right ramp manually. Amber lines on the inset map lead to and from town. **R** puts you back in lane. See the [full test plan and open work](REALISM.md).
+
 ## First drive
 
 1. Choose a highway and use the arrows below the car to switch vehicles. Clicking the name opens the entire garage.
@@ -52,9 +56,9 @@ A standard gamepad uses the left stick, drive and brake triggers, A for auto dri
 
 ## Scope and geography
 
-See the **[road atlas, measured distances and licensing](data/CREDITS.md)**. The paths are connected geographic itineraries. The game follows a single westbound corridor at a time. Side streets, bypass scenery, junction layouts and off-route ramps are illustrative. Free navigation through a complete street network is outside this build. Mapped itineraries can diverge from individual signed highway segments.
+See the **[road atlas, measured distances and licensing](data/CREDITS.md)**. The paths are connected geographic itineraries. The game follows a single westbound corridor at a time. Selected marked junctions have driveable local blocks and return ramps. Other side streets are scenery. Local networks and additional urban expressway decks are generated. Free navigation through a complete street network is outside this build. Mapped itineraries can diverge from individual signed highway segments.
 
-Selected water crossings, elevated road and rail spans, overpasses, tunnels, towns and terrain elevations use public data. The game estimates deck profiles, support layouts and architectural styles. Vehicles on elevated cross streets are visual traffic. Local terrain, buildings, lane counts, signals, speed limits, service stops, pedestrian activity, traction, weather and time-zone boundaries are simulated or approximated. Virtual pedestrians stay on sidewalks and at stops. The mirror views share one rear camera. Snow tracks and puddles are material effects. Model cabins and vehicle dynamics are game estimates. Current road access, rules, exact buildings and weather cannot be inferred from the simulation.
+Selected water crossings, elevated road and rail spans, overpasses, tunnels, towns and terrain elevations use public data. The game estimates deck profiles, support layouts and architectural styles. Vehicles on elevated cross streets are visual traffic. Local terrain, buildings, lane counts, signals, speed limits, service stops, pedestrian activity, traction, weather and time-zone boundaries are simulated or approximated. Some signalized local blocks include crossing pedestrians. The mirror views share one rear camera. Snow tracks and puddles are material effects. Model cabins and vehicle dynamics are game estimates. Current road access, rules, exact buildings and weather cannot be inferred from the simulation.
 
 ## Attribution
 
