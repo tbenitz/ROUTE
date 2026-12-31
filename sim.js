@@ -1,3 +1,4 @@
+import { enterStreet, freeMove, along } from './network.js'
 import { eventsNear } from './maintenance.js'
 import { surface, townTraffic } from './towns.js'
 // ROUTE vehicle and traffic simulation. Local road coordinates in metres, SI
@@ -476,6 +477,8 @@ export class Sim {
     c.x = laneX(r, c.lane)
   }
   recover() {
+    this.car.free = null
+    this.car.guide = false
     const c = this.car
     this._placeInOpenLane()
     Object.assign(c, {
@@ -507,6 +510,7 @@ export class Sim {
     this.status = 'Manual'
   }
   toggleAuto() {
+    this.car.guide = false
     if (this.car.x > edge(this._at(this.car.s)) + 1) this.recover()
     const c = this.car
     if (c.auto) {
@@ -1167,7 +1171,7 @@ export class Sim {
         axle = i < 2 ? 1 : -1
       const ws = c.s + axle * m.wheelbase * 0.5
       const wx = c.x + side * track * 0.5 + axle * m.wheelbase * 0.5 * Math.sin(c.yaw)
-      const shoulder = Math.abs(wx) - edge(r)
+      const shoulder = c.free ? -1 : Math.abs(wx) - edge(r)
       const terrain = !this.road.hub?.(c.s) && shoulder > 1.4 && !this._serviceAt(c.s, 105)
       const rough = terrain ? 0.025 : shoulder > 0 ? 0.005 : 0.001
       const bump = rough * (Math.sin(ws * 2.5 + side) + 0.36 * Math.sin(ws * 6.1 + wx))
@@ -1190,7 +1194,7 @@ export class Sim {
     this._steering(dt, r, input, m)
     const { traction, rolling } = this._contacts(dt, r, m)
     const force = this._driveForce(m, dt, !o.manual || c.auto)
-    const gravity = (m.mass * G * r.grade * Math.cos(c.yaw)) / Math.sqrt(1 + r.grade * r.grade)
+    const gravity = (m.mass * G * r.grade * (c.free ? 1 : Math.cos(c.yaw))) / Math.sqrt(1 + r.grade * r.grade)
     const resistance = rolling + 0.6125 * m.drag * v * v + Math.min(v, 6) * m.mass * 0.018
     let gas = clamp(input.gas || 0, 0, 1),
       brake = clamp(input.brake || 0, 0, 1)
@@ -1234,15 +1238,18 @@ export class Sim {
     const speed = (prev + c.v) * 0.5
     const lateralAccel = lat / m.mass
     const k = v > 0.2 ? lateralAccel / (v * v) : steeringCurvature
-    const local = !c.auto && this.road.hub?.(c.s, 7)
-    const correction = local ? Math.max(0.51, 1 - r.curve * c.x) : 1
-    const dyaw = (k - r.curve * (local ? Math.cos(c.yaw) / correction : 1)) * speed * dt
-    const mid = c.yaw + dyaw * 0.5
-    c.yaw = local
-      ? Math.atan2(Math.sin(c.yaw + dyaw), Math.cos(c.yaw + dyaw))
-      : clamp(c.yaw + dyaw, -1.22, 1.22)
-    c.x += speed * Math.sin(mid) * dt
-    c.s = clamp(c.s + (speed * Math.cos(mid) * dt) / correction, 0, this.road.length)
+    if (c.free) freeMove(this, speed, k, dt)
+    else {
+      const local = !c.auto && (this.road.city?.(c.s) || this.road.hub?.(c.s, 7))
+      const correction = local ? Math.max(0.51, 1 - r.curve * c.x) : 1
+      const dyaw = (k - r.curve * (local ? Math.cos(c.yaw) / correction : 1)) * speed * dt
+      const mid = c.yaw + dyaw * 0.5
+      c.yaw = local
+        ? Math.atan2(Math.sin(c.yaw + dyaw), Math.cos(c.yaw + dyaw))
+        : clamp(c.yaw + dyaw, -1.22, 1.22)
+      c.x += speed * Math.sin(mid) * dt
+      c.s = clamp(c.s + (speed * Math.cos(mid) * dt) / correction, 0, this.road.length)
+    }
     c.odo += Math.abs(speed) * dt
     if ((c.s === 0 && c.v < 0) || (c.s === this.road.length && c.v > 0)) c.v = 0
     const relax = 1 - Math.exp(-dt * 7.3)
@@ -1276,6 +1283,7 @@ export class Sim {
   _collide(r) {
     const c = this.car,
       m = VEHICLES[c.model]
+    if (c.free || enterStreet(this)) return
     const shoulder = this._serviceAt(c.s, 108) ? 4.5 : 2.85
     const right = edge(r) + shoulder - m.width * 0.5
     const left = r.median > 0.5 ? r.median + m.width * 0.5 - 0.2 : -right
@@ -1386,6 +1394,11 @@ export class Sim {
       this._manual()
       this._nextPlan = 0
     }
+    if (
+      c.guide &&
+      (Math.abs(input.steer || 0) > 0.035 || input.brake || input.gas || input.handbrake || c.park)
+    )
+      c.guide = false
     if (c.cruise && (input.brake > 0.03 || input.handbrake || c.park)) c.cruise = false
     if (c.s < this.end - 2) this.arrived = false
     const n = Math.ceil(dt * 50),
@@ -1393,6 +1406,10 @@ export class Sim {
     for (let i = 0; i < n; i++) {
       this.time += h
       const r = this._at(c.s)
+      if (c.free) {
+        r.grade = this.road.city(c.free.m).grade(c.free, c.yaw)
+        r.curve = 0
+      }
       if (this.time >= this._nextPlan) {
         this._eventsNear()
         if (this.time >= this._nextSpawn) {
@@ -1403,11 +1420,28 @@ export class Sim {
         for (const t of this.traffic) if (!t.broken) this._npcPlan(t)
         this._nextPlan = this.time + 0.095
       }
+      if (c.guide) {
+        let target = 11
+        if (c.free) {
+          const line = this.road.city(c.free.m).spline
+          const ahead = along(line, c.free.travel + 19)
+          const bend = Math.abs(Math.sin(ahead.yaw - c.yaw))
+          target = 13 - 8 * bend
+        } else if (this._safety < 0) target = 0
+        input = {
+          gas: Math.min(0.4, Math.max(0, (target - c.v) * 0.24)),
+          brake: Math.min(0.6, Math.max(0, (c.v - target) * 0.21)),
+        }
+        if (!c.free) {
+          c.yaw = 0
+          c.x = edge(r) - 1.85
+        }
+      }
       this._move(h, r, input)
       this._advanceTraffic(h)
       townTraffic(this, h)
       this._collide(r)
-      if (!this.arrived && (c.s >= this.end || (c.auto && this.end - c.s < 0.56 && c.v < 0.46))) {
+      if (!c.free && !this.arrived && (c.s >= this.end || (c.auto && this.end - c.s < 0.56 && c.v < 0.46))) {
         this.arrived = true
         this._manual()
         this.status = 'Arrived'

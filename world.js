@@ -1,3 +1,4 @@
+import { StreetWorld } from './streetworld.js'
 import { meadow, breeze } from './meadow.js'
 import { eventsNear } from './maintenance.js'
 import { blocks, fitBay, roomLight } from './blocks.js'
@@ -278,6 +279,7 @@ class Chunk {
     const spans = (road.structures || []).filter(([from, to]) => from < end + 120 && to > s - 120)
     const onSpan = (m, pad = 0) => spans.some(([from, to]) => m >= from - pad && m < to + pad)
     const overhead = road.overpasses.filter((m) => m > s - 115 && m < end + 115)
+    const area = road.city(mid)
     const plan = (this.plan = section(road, index))
     const hub = road.hub(mid, 104)
     if (hub) {
@@ -445,7 +447,7 @@ class Chunk {
           const y = side * a.r.median
           strip(yellow, y - 0.063, y + 0.063, 0.032)
         }
-        if (span) continue
+        if (span || area) continue
         const z = zone(side),
           dip = z.water && !(side === 1 && (hub || apron(m)))
         let prev = side * (A + 1.96),
@@ -546,6 +548,28 @@ class Chunk {
       mat.userData.refs++
       mesh(root, quad, mat, local(p, x, y), w, h, 1, -p.a)
       mesh(root, box, steel, local(p, x, y * 0.47), 0.108, y, 0.108, -p.a)
+    }
+    if (area) {
+      for (const [n, q, num] of area.off) {
+        const station = q - (area.high ? 135 : 40)
+        if (station >= s && station < end) {
+          const x = road.at(q).edge + 6
+          const street = area.ways.find((w) => w[3][0] === n)?.[0] || area.name
+          sign(
+            station,
+            x,
+            area.high ? 'EXIT ' + num + '  ↗' : area.name,
+            (area.high ? area.name : street).slice(0, 23),
+            '#105840',
+            5.8,
+            2.38,
+          )
+        }
+      }
+      this.workSpecs = []
+      this.zoneGroup = new T.Group()
+      world.scene.add(root)
+      return
     }
     const sites = eventsNear(road, mid, 365).filter((e) => e.type === 'work')
     const zoneGroup = (this.zoneGroup = new T.Group())
@@ -1160,8 +1184,30 @@ export class World {
       { road, car, settings } = sim,
       s = car.s,
       current = Math.floor(s / chunkLength)
-    const pivot = (this.pivot = road.point(s, car.x)),
+    const area = road.city(car.free?.m ?? s)
+    const pivot = (this.pivot = car.free ? area.pivot(car.free) : road.point(s, car.x)),
       reg = road.region(s)
+    if (this.network?.city !== area) {
+      this.network?.dispose()
+      this.network = area
+        ? new StreetWorld(this.scene, area, {
+            Surface,
+            model,
+            mesh,
+            box,
+            steel,
+            asphalt,
+            paving,
+            ground: reg.desert ? grassMap.dry_ground_rocks : grassMap.grass_ground,
+          })
+        : null
+    }
+    this.network?.update(pivot, settings.quality === 'Eco')
+    if (car.free) {
+      reg.grade = area.grade(car.free, car.yaw)
+      reg.tunnel = false
+      reg.structure = null
+    }
     if (this.lastSection !== current) {
       this.lastSection = current
       for (const [i, o] of this.far)
@@ -1176,6 +1222,7 @@ export class World {
           origin = road.point(s + 75),
           root = new T.Group()
         this.far.set(i, { origin, root })
+        if (road.city(s)) continue
         const plan = section(road, i)
         if (!plan.sides.some((z) => z.urban || z.dense > 0.39 || z.kind === 'industry')) continue
         const loc = (m, l, h) => {
@@ -1279,6 +1326,7 @@ export class World {
     for (const b of this.work.children) b.dispose()
     this.work.removeFromParent()
     this.basin.removeFromParent()
+    this.network?.dispose()
     this.horizon.dispose()
   }
 }

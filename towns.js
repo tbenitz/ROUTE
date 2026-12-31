@@ -1,3 +1,4 @@
+import { housing } from './sites.js'
 import { landUse } from './landuse.js'
 const sat = (x) => Math.min(1, Math.max(0, x))
 const noise = (x) => Math.abs(Math.sin(x * 12.17) * 14671) % 1
@@ -22,7 +23,14 @@ export function layout(road) {
       road.stops.some((st) => st.type === 'service' && Math.abs(st.s - m) < span + 48)
     )
       return false
-    if (landUse(road, m, 1).water > 0.23) return false
+    if (road.city?.(m, span + 120)) return false
+    const land = landUse(road, m, 1)
+    if (
+      land.water > 0.23 ||
+      land.built < 0.29 ||
+      (land.built < 0.7 && housing(road, m, 1) + housing(road, m + 150, 1) < 3)
+    )
+      return false
     for (let d = -span; d <= span; d += 10) {
       const v = road.at(m + d)
       if (

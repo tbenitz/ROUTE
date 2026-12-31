@@ -1,10 +1,10 @@
 {
   "name": "route-american-road-trip",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
-    "test": "node tests/atlas.mjs && node tests/profile.mjs && node tests/structures.mjs && node tests/controls.mjs && node tests/routes.mjs && node tests/towns.mjs",
+    "test": "node tests/atlas.mjs && node tests/profile.mjs && node tests/structures.mjs && node tests/controls.mjs && node tests/routes.mjs && node tests/towns.mjs && node tests/mapped.mjs",
     "test:scenery": "node tests/scenery.mjs"
   }
 }

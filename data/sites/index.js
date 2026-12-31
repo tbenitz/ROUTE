@@ -1,0 +1,10 @@
+import r20 from './r20.js'
+import r30 from './r30.js'
+import r50 from './r50.js'
+import r6 from './r6.js'
+import r66 from './r66.js'
+import r66historic from './r66historic.js'
+import r66modern from './r66modern.js'
+import r80 from './r80.js'
+import r90 from './r90.js'
+export default {r20,r30,r50,r6,r66,r66historic,r66modern,r80,r90}

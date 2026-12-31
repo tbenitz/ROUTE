@@ -1,3 +1,4 @@
+import { install, atlas } from './network.js'
 import { layout, nearby } from './towns.js'
 import { crossings } from './data/crossings.js'
 export const MILE = 1609.344
@@ -66,10 +67,15 @@ export class Road {
         break
       }
     }
+    const areas = atlas(this.id)
+    this.structures = this.structures.filter(([a, b]) => !areas.some((c) => a < c.hi && b > c.lo))
+    this.overpasses = this.overpasses.filter((s) => !areas.some((c) => s >= c.lo && s <= c.hi))
     this.buildGrades()
+    install(this)
     this.laneSamples = this.junctions.filter((j) => j[3] >= 2)
     this.stops = []
     const add = (s, type, name) => {
+      if (this.city(s, 110)) return
       if (type !== 'service' && this.highway(s)) return
       if (this.structureAt(s, 74) || this.underpassAt(s, 45)) return
       if (s < 60 || s > this.length - 100 || this.stops.some((st) => Math.abs(st.s - s) < 150)) return
@@ -77,7 +83,8 @@ export class Road {
     }
     for (let [s, name, st, pop] of this.towns) {
       const pos = s < 1 ? 550 : s - 270
-      if (s < 1 || pop > 12000 || rand(s + 12) < 0.27) add(pos, 'service', name)
+      if (s < 1 || (pop > 12000 && (!this.highway(s) || rand(s + 31) < 0.33)) || rand(s + 12) < 0.1)
+        add(pos, 'service', name)
       if (this.highway(s)) continue
       for (
         let j = -Math.min(8, Math.floor(Math.sqrt(pop) / 180));
@@ -105,7 +112,12 @@ export class Road {
   hub(s, pad = 0) {
     return nearby(this.hubs, s, pad)
   }
+  city(s, pad = 0) {
+    return this.cities?.find((c) => s >= c.lo - pad && s < c.hi + pad)
+  }
   highway(s) {
+    const area = this.city(s)
+    if (area) return area.high
     const i = seek(this.freeway, s, true)
     return this.isInterstate || (i >= 0 && s < this.freeway[i][1])
   }

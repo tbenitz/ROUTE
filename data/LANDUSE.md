@@ -20,3 +20,7 @@ ROUTE samples the [U.S. Geological Survey Annual National Land Cover Database](h
 These scores describe the surrounding area. For example, developed land can include paved parking areas. The game estimates building types, density, setbacks and other local details. Individual properties and precise shorelines are outside the resolution of this data.
 
 Source land cover courtesy of USGS EROS and MRLC. Route geometry © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The route-indexed data is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See the [road atlas](CREDITS.md) for the complete route credits.
+
+## Street and footprint data
+
+See [mapped coverage, setbacks and licenses](STREETS.md) for street networks © OpenStreetMap contributors and US Building Footprints © Microsoft, distributed under ODbL 1.0.

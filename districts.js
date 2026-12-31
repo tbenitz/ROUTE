@@ -1,3 +1,4 @@
+import { distance, housing } from './sites.js'
 // Plan parcels in road coordinates. A section always gets the same neighbors,
 // including when the player backs up or a saved trip starts midway through it.
 import { clamp, rand } from './road.js'
@@ -47,11 +48,16 @@ export function district(road, m, side = 0) {
   const seed = Math.round(t[0] * 0.061 + r.lat * 200 + 3 * r.lon) + road.id.charCodeAt(0) * 7127
   const block = Math.floor(m / 450),
     patch = rand(block * 507 + Math.floor(t[0] / 11) + side * 553 + road.id.charCodeAt(0) * 791)
+  const evidence = side ? housing(road, m, side) : Math.max(housing(road, m, 1), housing(road, m, -1))
   const intensity = a.built,
-    near = (!r.highway || a.built > 0.31) && d < Math.min(1200, 160 + size * 2.3)
-  const low = Math.max(0.05, clamp(0.55 - d / (1800 + size * 18)) * 0.63)
+    near =
+      evidence >= 2 &&
+      a.built > 0.27 &&
+      (!r.highway || a.built > 0.55) &&
+      d < Math.min(1200, 160 + size * 2.3)
+  const low = 0
   const built = clamp(Math.max(intensity, r.highway ? low * 0.12 : low, near ? 0.46 : 0))
-  const dense = a.dense
+  const dense = evidence > 1 ? a.dense : 0
   const water = a.water > 0.51 && built < 0.38
   const farm =
     !water &&
@@ -62,6 +68,7 @@ export function district(road, m, side = 0) {
   // Only major downtown cores have towers. A bypass of a large city need
   // not run through its central business district.
   const core =
+    evidence >= 2 &&
     pop > 110000 &&
     d < Math.min(2300, 380 + 1.34 * size) &&
     (dense > 0.33 || (!r.highway && d < 350)) &&
@@ -70,6 +77,8 @@ export function district(road, m, side = 0) {
     !core && pop >= 32000 && d < Math.min(6500, 740 + size * 4.5) && (dense > 0.14 || built > 0.47)
   let kind
   if (water) kind = 'water'
+  else if (!evidence) kind = farm ? 'farm' : 'open'
+  else if (evidence === 1 && built < 0.55) kind = farm ? 'farm' : 'edge'
   else if (core) kind = 'downtown'
   else if (inner && patch > 0.24) kind = 'midtown'
   else if (near && !r.highway && pop >= 900 && d < Math.min(730, 120 + size * 1.25)) kind = 'main'
@@ -136,6 +145,11 @@ function plan(road, index) {
       : null
   const lots = []
   function lot(zone, m, offset, w, key, seed, type, back = false) {
+    const observed = distance(road, m, zone.side)
+    if (!Number.isFinite(observed) || road.city?.(m, 65)) return
+    if (back && housing(road, m, zone.side) < 3) return
+    offset = Math.max(offset, observed - (zone.r.highway ? 0 : 3))
+    if (offset > 151) return
     const radius = w * 0.706 + 0.62
     if (block(m, Math.max(radius, 11)) || (sideStreet !== null && Math.abs(m - sideStreet) < radius + 5))
       return
@@ -182,7 +196,7 @@ function plan(road, index) {
     }
     if (kind === 'open') continue
     const broad = kind === 'retail' || kind === 'industry'
-    const slots = broad ? 3 : kind === 'edge' ? 2 : 5
+    const slots = kind === 'edge' ? 1 : r.highway || broad ? 2 : kind === 'homes' ? 3 : 5
     const size = 150 / slots
     for (let j = 0; j < slots; j++) {
       const n = index * slots + j,

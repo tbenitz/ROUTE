@@ -6,6 +6,10 @@ A westbound driving simulator for Chrome with nine vehicles, seven highways, and
 
 ![Opening panorama from the Photoreal Skies collection](assets/open-road.webp)
 
+## Mapped towns
+
+Select **Mapped towns → Pontiac, IL → Ride along** to leave I-55 at Exit 201, cross Pontiac and return at 197. Steer or brake to take over. **Tab** enlarges the map. **Drive** starts in manual mode with the parking brake on. See [coverage, controls and sources](data/STREETS.md) for all 32 drives. The weather display includes road elevation in feet and grade in percent.
+
 ## Realism review
 
 Open **Realism review** beside View map or from the pause menu. There are 19 test drives with a local checklist and notes. Start with Chicago, release **P**, and take the right ramp manually. Amber lines on the inset map lead to and from town. **R** puts you back in lane. See the [full test plan and open work](REALISM.md).
@@ -25,7 +29,7 @@ The trip planner shows approximate travel time. The simulation defaults to real 
 - **US 6 from Denver** crosses roads and the South Platte as it heads toward the suburbs and mountain grades. Try **C** for a driver’s view or select the drone in Settings to see the changes in elevation.
 - **US 50 from Ocean City** reaches the Sinepuxent Bay bridge within the first mile.
 
-Roadside development follows sampled [2024 USGS land cover](data/LANDUSE.md) on each side. A town can change from busy downtown blocks to residential streets, shopping areas and industrial lots. Farmsteads have separate siting rules. Only agricultural sections can host barns. Their locations are spaced at least 1.2 km apart along each route. Barn sites, houses, trees, parked cars and street furniture are placed deterministically so the same view returns on a later visit.
+Roadside development combines [Microsoft building footprints](data/STREETS.md) with sampled [2024 USGS land cover](data/LANDUSE.md) on each side. A town can change from busy downtown blocks to residential streets, shopping areas and industrial lots. Farmsteads have separate siting rules. Only agricultural sections can host barns. Their locations are spaced at least 1.8 km apart along each route. Barn sites, houses, trees, parked cars and street furniture are placed deterministically so the same view returns on a later visit.
 
 ## Controls
 

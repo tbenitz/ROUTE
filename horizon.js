@@ -95,6 +95,7 @@ export class Horizon {
     if (this.last !== s) return
     const anchor = (this.anchor = road.point(s))
     const { position: p, color, uv } = this.mesh.geometry.attributes
+    const area = road.city(s)
     const profile = []
     for (let d = -1650; d <= 2450; d += 75) profile.push(road.point(s + d))
     const axis = (i) => {
@@ -132,6 +133,8 @@ export class Horizon {
             const d = (r.x - anchor.x - x) ** 2 + (r.z - anchor.z - z) ** 2
             if (d < 410000) y = Math.min(y, r.y - anchor.y - 22 + Math.max(0, Math.sqrt(d) - 166) * 0.58)
           }
+        if (area && x * x + z * z < 112000000)
+          y = Math.min(y, area.ground(x + anchor.x - area.x, z + anchor.z - area.z) - anchor.y - 6)
         p.setXYZ(idx, x, y, z)
         uv.setXY(idx, x / 370, z / 370)
         c.copy(green)

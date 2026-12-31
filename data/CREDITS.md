@@ -61,3 +61,7 @@ The planner uses the contiguous states from the U.S. Census Bureau’s cartograp
 ### Distant relief
 
 The same Mapzen Terrain Tiles attribution above applies to the zoom 8 Terrarium samples in `relief/`. Source RGB heights were converted to metres, sampled at 256 or 128 cells per tile, quantized at two metres, delta encoded and gzip compressed in independent tile records. The renderer streams nearby packs. The generated clearances, illustrated viaducts and inferred ramp layouts are simulation geometry.
+
+## Street and footprint data
+
+See [mapped coverage, setbacks and licenses](STREETS.md) for street networks © OpenStreetMap contributors and US Building Footprints © Microsoft, distributed under ODbL 1.0.

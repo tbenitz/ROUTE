@@ -1,3 +1,6 @@
+import { selection, navigate, tours } from './navigator.js'
+import { beginTour } from './network.js'
+let large = false
 import { checks, reviewHTML, streetMap } from './review.js'
 let scout = null
 import { district } from './districts.js'
@@ -121,6 +124,7 @@ function save(explicit = false) {
     id: meta.id,
     s: c.s,
     x: c.x,
+    free: c.free ? { ...c.free } : null,
     yaw: c.yaw,
     model: c.model,
     fuel: c.fuel,
@@ -564,7 +568,7 @@ function controls() {
     ['H / B', 'Horn / emergency lights and siren'],
     [
       'Town exits',
-      'Drive manually onto amber ramps or turn right at a mapped town grid. Follow the inset map to return west. R recovers to the route.',
+      'Follow amber directions or choose a side street. Tab enlarges the map. Y starts a guided drive before the marked exit. R returns to the highway.',
     ],
     ['T / G', 'Trip map / service stops'],
     ['M / N / [ ]', 'Radio / play or pause / previous or next track'],
@@ -594,6 +598,7 @@ function pause() {
       carName(sim.car.model) +
       '</p><div class="tools">' +
       button('close', 'Resume', true) +
+      button('towns', 'Mapped towns') +
       button('review', 'Realism review') +
       (scout ? '' : button('save', 'Save now')) +
       button('map', 'Trip map') +
@@ -611,7 +616,7 @@ function credits() {
   show(
     'credits',
     'About the drive',
-    '<h3>Geographic scale</h3><p>The game follows connected westbound road paths. Mileage is measured along each path. Curves are smoothed for driving. Detours and connectors can differ from signed highways. This simulation has no live road or closure information.</p><p>Elevations use smoothed terrain samples. Towns, selected bridges, tunnels and grade-separated crossings use public map and inventory records. Neighborhoods and fields follow the 2024 USGS land cover sampled on each side. The game estimates structure designs and deck heights. Individual buildings, lane layouts, lights, speed limits, service stops and side roads are generated. Marked town loops and ramps are driveable. Other cross roads are scenery. Some urban viaducts are illustrative. Distant relief uses Mapzen elevation tiles. Window layers come from Parallax-Spaces. Cabins and vehicle specifications are approximations.</p><p>Auto drive uses an in-game steering, speed and traffic controller. It has no connection to a real vehicle.</p><p>Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> · OSRM · GeoNames · USGS · Mapzen · U.S. Census · FHWA</p><p>Models from Game-Assets and Photoreal Nature. Materials and lighting from Photoreal Terrain PBR and Photoreal Skies HDRI. Rendered with Three.js.</p><p><a href="https://github.com/tbenitz/ROUTE/blob/main/data/CREDITS.md" target="_blank">Road atlas and licenses</a> &nbsp; · &nbsp; <a href="https://github.com/tbenitz/ROUTE/blob/main/README.md" target="_blank">Asset credits and guide</a></p>',
+    '<h3>Geographic scale</h3><p>The game follows connected westbound road paths. Mileage is measured along each path. Curves are smoothed for driving. Detours and connectors can differ from signed highways. This simulation has no live road or closure information.</p><p>Elevations use smoothed terrain samples. Towns, selected bridges, tunnels and grade-separated crossings use public map and inventory records. Neighborhoods and fields follow the 2024 USGS land cover sampled on each side. The game estimates structure designs and deck heights. Individual buildings, lane layouts, lights, speed limits, service stops and side roads are generated. Mapped towns use OpenStreetMap street lines and Microsoft building footprints. Other marked town loops and ramps are generated and driveable. Other cross roads are scenery. Some urban viaducts are illustrative. Distant relief uses Mapzen elevation tiles. Window layers come from Parallax-Spaces. Cabins and vehicle specifications are approximations.</p><p>Auto drive uses an in-game steering, speed and traffic controller. It has no connection to a real vehicle.</p><p>Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> · OSRM · GeoNames · USGS · Mapzen · U.S. Census · FHWA</p><p>Models from Game-Assets and Photoreal Nature. Materials and lighting from Photoreal Terrain PBR and Photoreal Skies HDRI. Rendered with Three.js.</p><p><a href="https://github.com/tbenitz/ROUTE/blob/main/data/CREDITS.md" target="_blank">Road atlas and licenses</a> &nbsp; · &nbsp; <a href="https://github.com/tbenitz/ROUTE/blob/main/README.md" target="_blank">Asset credits and guide</a></p>',
   )
 }
 const fmtClock = (n) => {
@@ -667,10 +672,16 @@ async function drive(record) {
     if (record) {
       for (let k of ['x', 'yaw', 'fuel', 'odo', 'lights'])
         if (Number.isFinite(record[k])) sim.car[k] = record[k]
+      if (record.free && road.city(record.free.m)) {
+        road.city(record.free.m).prepare()
+        sim.car.free = { ...record.free }
+      }
       sim.time = record.time || 0
       sim.car.park = true
     } else if (opt.startAuto) sim.toggleAuto()
     $('stage').textContent = 'Loading ' + carName(model).toLowerCase() + ' and road scenery'
+    large = false
+    if (record?.guided) beginTour(sim)
     engine.start(sim)
     $('home').hidden = true
     $('wind').hidden = false
@@ -698,13 +709,17 @@ async function drive(record) {
     paint(0.016)
     $('game').hidden = false
     notify(
-      record
-        ? scout
-          ? 'Test drive · P to release · Esc for review'
-          : 'Trip restored · P to release parking brake or F for auto drive'
-        : sim.car.auto
-          ? 'Auto drive active · steer or brake to take over'
-          : 'WASD to drive   ·   F for auto drive   ·   C for cameras',
+      record?.town
+        ? record.guided
+          ? 'Following mapped streets · steer to take over'
+          : 'P to drive · Y for guided drive · Tab for map'
+        : record
+          ? scout
+            ? 'Test drive · P to release · Esc for review'
+            : 'Trip restored · P to release parking brake or F for auto drive'
+          : sim.car.auto
+            ? 'Auto drive active · steer or brake to take over'
+            : 'WASD to drive   ·   F for auto drive   ·   C for cameras',
       5300,
     )
     frameStamp = performance.now()
@@ -749,6 +764,39 @@ document.addEventListener('input', (e) => {
 })
 function action(act) {
   if (busy) return
+  if (act === 'towns') {
+    show('towns', 'Mapped towns', selection())
+    return
+  }
+  if (act.startsWith('manualTown-') || act.startsWith('guidedTown-')) {
+    const { city, id } = tours[Number(act.split('-')[1])],
+      entry = city.off.find((g) => g[0] === city.path[0])
+    if (sim) goHome()
+    scout = { opt: { ...opt }, id: meta.id, model }
+    Object.assign(opt, {
+      hour: 14,
+      weather: 'Sunny',
+      dynamic: false,
+      autoLight: true,
+      events: true,
+      view: 0,
+      rate: 1,
+      manual: false,
+      assist: false,
+      density: 0.48,
+    })
+    return drive({
+      id,
+      s: entry[1] - (city.high ? 220 : 74),
+      clock: 14,
+      model,
+      from: 0,
+      to: byId(id).towns.length - 1,
+      day: 188,
+      town: true,
+      guided: act.startsWith('guided'),
+    })
+  }
   if (act === 'review') {
     show('review', 'Realism review', reviewHTML((stored.review ??= {}), sim && !scout))
     for (const field of document.querySelectorAll('[data-note]'))
@@ -904,6 +952,9 @@ function action(act) {
       break
   }
 }
+$('streets').addEventListener('click', () => {
+  large = !large
+})
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-do]')
   if (a) {
@@ -947,6 +998,15 @@ addEventListener('keydown', (e) => {
     return
   }
   switch (e.code) {
+    case 'Tab':
+      large = !large
+      break
+    case 'KeyY':
+      if (c.guide) {
+        c.guide = false
+        notify('Manual driving')
+      } else notify(beginTour(sim) ? 'Following mapped streets' : 'Use Mapped towns to start a guided drive')
+      break
     case 'KeyK':
       notify(sim.toggleCruise() ? 'Cruise at ' + Math.round(c.cruiseSpeed / 0.44704) + ' mph' : 'Cruise off')
       break
@@ -1054,6 +1114,15 @@ function updateHud(reg, w) {
   $('distance').textContent =
     (reg.structure ? reg.structure[2] + ' · ' : '') + next[1] + ' in ' + miles(Math.max(0, next[0] - s))
   $('outside').textContent = w.name + '  ·  ' + fmtClock(opt.hour)
+  const height = c.free ? road.city(c.free.m).pivot(c.free).y : road.terrain(s)
+  const slope = Math.round(1000 * reg.grade) / 10
+  $('outside').textContent +=
+    ' · ' +
+    Math.round(height / 0.3048).toLocaleString('en-US') +
+    ' ft · ' +
+    (slope > 0.05 ? '+' : '') +
+    slope.toFixed(1) +
+    '%'
   $('mph').textContent = Math.round(Math.abs(c.v) / 0.44704)
   $('gear').textContent = c.park ? 'P' : c.gear < 0 ? 'R' : (opt.manual ? 'M' : 'D') + c.gear
   $('limit').lastChild.textContent = reg.limit
@@ -1119,6 +1188,20 @@ function updateHud(reg, w) {
         ' ↗  ' +
         (s < h.entry ? Math.round((h.entry - s) * 3.28) + ' ft' : h.high ? 'Exit ramp' : 'Local streets')
   }
+  const area = road.city(c.free?.m ?? s)
+  if (area) {
+    const [title, hint] = navigate($('streets'), sim, area, large)
+    $('position').textContent = title
+    $('distance').textContent = hint
+    if (c.free) $('limit').lastChild.textContent = area.edges[c.free.edge].kind === 2 ? 35 : 25
+    msg = c.park
+      ? 'P · Drive   /   Tab · Map'
+      : c.guide
+        ? 'Guided drive · steer to take over'
+        : c.free
+          ? 'Tab · Map   /   R · Recover'
+          : 'Mapped town · Tab for map'
+  } else $('streets').classList.remove('largeMap')
   $('status').textContent = (opt.rate > 1 ? opt.rate + '×  ' : '') + msg
 }
 function paint(dt) {

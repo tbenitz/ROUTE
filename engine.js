@@ -289,7 +289,7 @@ export class Engine {
     c.night = w.night
     c.cover = w.cover
     c.wet = w.wet
-    player.rotation.set(Math.atan(region.grade * Math.cos(c.yaw)), -h, 0, 'YXZ')
+    player.rotation.set(Math.atan(region.grade * (c.free ? 1 : Math.cos(c.yaw))), -h, 0, 'YXZ')
     player.position.y = 0.042
     player.userData.update(c, dt, interior)
     this.camera(
@@ -298,7 +298,7 @@ export class Engine {
         [4, 11, 12, 13].includes(view)
         ? 0
         : view,
-      Math.atan(region.grade * Math.cos(c.yaw)),
+      Math.atan(region.grade * (c.free ? 1 : Math.cos(c.yaw))),
       h,
     )
     this.sky.dome.position.copy(cam.position)
@@ -359,7 +359,7 @@ export class Engine {
       this.lastMirror = sim.time
       const b = this.backCamera
       b.position.set(0, VEHICLES[c.model].height * 0.85, 0)
-      b.rotation.set(-Math.atan(region.grade * Math.cos(c.yaw)), -h + Math.PI, 0, 'YXZ')
+      b.rotation.set(-Math.atan(region.grade * (c.free ? 1 : Math.cos(c.yaw))), -h + Math.PI, 0, 'YXZ')
       player.visible = false
       r.setRenderTarget(this.mirror)
       r.render(scene, b)

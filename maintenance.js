@@ -19,6 +19,7 @@ export function eventsNear(road, s, reach = 980) {
     for (let d = -60; d < length + 80; d += 25) {
       const p = at + d
       if (
+        road.city?.(p, 60) ||
         road.hub?.(p, 45) ||
         road.structureAt?.(p, 30) ||
         road.underpassAt?.(p, 32) ||

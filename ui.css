@@ -1043,3 +1043,39 @@ progress {
 .reviewIntro {
   padding-bottom: 19px;
 }
+.citylist h3 {
+  color: #ffd47f;
+  margin: 24px 0 7px;
+}
+.citylist .row {
+  padding: 11px 0;
+}
+.citylist .row small {
+  display: block;
+  font-size: 13px;
+  opacity: 0.75;
+  margin-top: 4px;
+}
+#streets {
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+#streets.largeMap {
+  cursor: zoom-out;
+  width: min(45vw, 54vh);
+  top: 14vh;
+  right: 2vw;
+}
+@media (max-width: 760px) {
+  #intro .actions {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #intro .actions button {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  .citylist .row {
+    flex-wrap: wrap;
+  }
+}

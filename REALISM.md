@@ -10,7 +10,7 @@ For a useful note, record the camera, lighting, the landmark or mileage and what
 
 - [ ] Keep paired driver and passenger views for each review location. Include approach, midpoint and departure. Repeat with the same car, time, visibility and field of view after a change.
 - [ ] Record the road direction, coordinates, source date, permitted use and location error for each reference. Use road agency diagrams for geometry and licensed imagery for appearance. Avoid treating a place name as evidence of a downtown crossing.
-- [ ] Separate **mapped** route geometry, town and state records, selected bridge inventories, terrain and land cover from **generated** local streets, buildings, plants, ramps, traffic and works. Flag date or alignment mismatches before trying to match exact landmarks.
+- [ ] Separate **mapped** route geometry, town and state records, selected bridge inventories, terrain and land cover and selected [mapped town streets](data/STREETS.md) from **generated** local streets, buildings, plants, ramps, traffic and works. Flag date or alignment mismatches before trying to match exact landmarks.
 - [ ] Compare the first 20 seconds of each scene at full speed and frame by frame. Record the largest visible error first. Check the same view on the target Chromebook before signing off.
 
 ## 2 · Terrain, horizon and road height
@@ -26,11 +26,13 @@ The car follows a road profile smoothed from terrain samples and structure appro
 
 ## 3 · Streets, exits and driving
 
-**Available to inspect** — Chicago exit and Boston intersection. The current route scan produces 910 highway networks and 870 surface-road networks across nine alignments. Shared corridors can be counted on multiple alignments. Only junctions with a local inset map have a driveable town network. Amber means ramp. The top of the inset follows the westbound itinerary. Use **R** to recover. Auto drive follows the through route. Engaging it from a town resets the car to the route.
+- [ ] Open Mapped towns and try Pontiac from Exit 201 to 197. Try a different street from the guide, then follow the updated directions. Check the manual merge. Repeat on the surface road in Dwight. Compare the two Route 66 approaches and watch the grade display on overpasses.
+
+**Generated examples** — Chicago exit and Boston intersection. The current route scan produces 445 generated highway networks and 672 generated surface-road networks across nine alignments. Shared corridors can be counted on multiple alignments. Only junctions with a local inset map have a driveable town network. Amber means ramp. The top of the inset follows the westbound itinerary. Use **R** to recover. Auto drive follows the through route. Engaging it from a town resets the car to the route.
 
 - [ ] Enter manually, follow the curve, take the first cross street, turn onto the outer street, come back on the last cross street and take the upper ramp. Check the same loop in reverse. Test the pickup and bus as well as a car.
 - [ ] Watch two full signal cycles. Check approach speed, stop line, crosswalk use, turn radius, gap acceptance and whether a vehicle disappears. Follow an exiting car through the local network and back onto the highway.
-- [ ] Expand beyond the current two-block layout with licensed street centerlines. Preserve turn restrictions, one-way streets, actual exit numbers and destinations, lanes, tapers, ramp radii, acceleration lanes and grade separation. Include T junctions, offset grids and cul-de-sacs.
+- [ ] Extend mapped coverage beyond the initial 29 extracts. Preserve turn restrictions, one-way streets, actual exit numbers and destinations, lanes, tapers, ramp radii, acceleration lanes and grade separation. Include T junctions, offset grids and cul-de-sacs.
 - [ ] Build diamond, folded diamond, partial cloverleaf, directional flyover and urban collector roads where references support them. Validate each branch in both traffic directions. Carry traffic state through the boundary. Resolve conflicts among crossing cars, pedestrians and players with swept vehicle footprints and protected walk intervals.
 
 ## 4 · Land use, plants and the skyline
