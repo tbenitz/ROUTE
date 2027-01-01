@@ -1,6 +1,8 @@
 # ROUTE • Realism review
 
-[Open the Pontiac road test](https://tbenitz.github.io/ROUTE/?pontiac) to see the highway through the Pontiac area. The [five review items](PONTIAC.md) cover junctions, materials, markings, landscape and overpasses.
+[Open the Pontiac road test](https://tbenitz.github.io/ROUTE/?pontiac) to see the highway through the Pontiac area. The [nine review items](PONTIAC.md) cover junctions, materials, markings, the roadside, overpasses, 3D trees, grass and crops, building scale, and how distant scenery changes as you approach. The [paired screenshots](PONTIAC.md#before-and-after) show the same camera and lighting on both builds.
+
+For the landscape pass, try **I-55 road trip** on Balanced, then repeat **Overpasses** in low sun and **Town detour** from the driver's seat. Watch for visible seams where a deck meets the retaining wall, clusters of grass that look rectangular, and any change to roof height when a house comes into focus. Repeat the busiest section on Eco if the motion feels uneven. Leave a note with the exit, quality setting and camera for any issue.
 
 Start at **Realism review** on the highway screen or in the pause menu. Choose **Test drive**, press **P** to release the brake and drive with **WASD**. **C** changes the camera. **Esc → Realism review** returns to the test list. A test uses its own starting time, car and driving settings. Normal trip checkpoints are protected. Starting a test from a regular drive first saves that trip.
 
