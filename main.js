@@ -675,19 +675,30 @@ async function drive(record) {
   try {
     const [road] = await Promise.all([openRoad(meta), loadCar(model)])
     opt.end = to === meta.towns.length - 1 ? road.length : meta.towns[to][0]
-    if (record?.pilot) {
-      if (!oldRoads) {
-        $('stage').textContent = 'Pontiac · Loading 2K pavement and street geometry'
-        const { initPontiac } = await import('./pontiac.js')
-        await initPontiac(road, engine.renderer, record.interstate)
+    const start = record?.s ?? meta.towns[from][0]
+    if (!record?.pilot || !oldRoads) {
+      $('stage').textContent = 'Loading 2K pavement and roadside scenery'
+      try {
+        if (road.id === '66modern' && start < 165500 && opt.end > 146500) {
+          const { initPontiac } = await import('./pontiac.js')
+          await initPontiac(road, engine.renderer, record.interstate ?? !record?.free)
+          road.scans = road.pilot.art.kit
+        } else {
+          const { loadSurface } = await import('./pontiac-surface.js')
+          road.scans = await loadSurface(engine.renderer)
+        }
+      } catch (err) {
+        if (record?.pilot) throw err
+        console.warn('Using the standard surface textures for this drive', err)
       }
+    }
+    if (record?.pilot) {
       const city = road.city(156360)
       city.prepare()
       opt.end = record.interstate
         ? interstateStart + 10 * MILE
         : city.finish[1] + 10 * MILE - (city.start[1] - trialStart) - city.spline.at(-1).length
     }
-    const start = record?.s ?? meta.towns[from][0]
     sim = new Sim(road, opt, model, start)
     lastImpact = 0
     homeZone = record?.homeZone ?? zone(road.gps(start))

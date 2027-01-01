@@ -6,7 +6,13 @@ A westbound driving simulator for Chrome with nine vehicles, seven highways, and
 
 ![Opening panorama from the Photoreal Skies collection](assets/open-road.webp)
 
-## Pontiac pilot
+## Landscape and 2K pavement
+
+All nine route variants share compressed pavement scans, 3D roadside trees, layered grass, region-dependent fields, and a terrain horizon with distant wooded stands. The density and color vary by location. Desert sections retain arid ground cover. Distant buildings use simplified solids textured from the same models as the near view.
+
+The Pontiac stretch of Modern Route 66 also has individually fitted interstate ramps, pavement tiles, field plots and bridge undersides. Other towns keep their existing street layouts. On a slow GPU try **Balanced** first, then **Eco**. Use `npm run test:geometry` with Node 22.15+ for additional scene checks.
+
+## Pontiac road test
 
 [Try the 10-mile 2K road test](https://tbenitz.github.io/ROUTE/?pontiac). Choose **I-55 road trip** for ten uninterrupted miles or **Overpasses** to start near the first bridge. **Town detour** keeps the drive between Exits 201 and 197 available. The **Original** setting keeps the older pavement for comparison. See [controls and test notes](PONTIAC.md).
 

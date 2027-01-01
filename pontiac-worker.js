@@ -1,4 +1,4 @@
-import { sampler, buffers } from './pontiac-fields.js'
+import { sampler, buffers } from './pontiac-fields.js?v=3'
 let env
 self.onmessage = ({ data: { data, job } }) => {
   if (data) {

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { buildingShells, envelope, normalizeBuilding } from './buildings.js'
+import { plantTrees } from './trees.js'
 import { rand } from './road.js'
 
 const V = T.Vector3
@@ -38,6 +40,7 @@ export class StreetWorld {
     pavement.map = kit.paving.map
     this.grid = new Map()
     this.live = new Map()
+    this.fronts = new WeakMap()
     const insert = (x, z) => {
       const k = Math.floor(x / width) * 1000 + Math.floor(z / width)
       if (!this.grid.has(k)) this.grid.set(k, { edges: [], buildings: [], groves: [] })
@@ -76,7 +79,7 @@ export class StreetWorld {
       }
     }
     // The 2K landscape follows terrain and drainage instead of a flat plane.
-    if (city.pilot) return
+    if (city.pilot || kit.pasture) return
     const g = new kit.Surface()
     const pt = (x, z) => new V(x, city.ground(x, z) - city.level - 0.21, z)
     g.panel(pt(-12000, -12000), pt(12000, -12000), pt(12000, 12000), pt(-12000, 12000), 0, 0, 1840, 1840)
@@ -98,7 +101,10 @@ export class StreetWorld {
       if (!specs.has(id)) specs.set(id, [])
       specs.get(id).push([id, pt(x, z, y), size, angle, mode])
     }
-    for (const [x, z, k] of data.groves) add('tree_small_02', x, z, k, rand(x) * 6, -0.27, 'y')
+    const rows = []
+    const tree = (x, z, h, seed) =>
+      rows.push({ x, z, h, seed, y: this.kit.pasture?.ground(x, z) ?? city.ground(x, z) - city.level })
+    for (const [x, z, h] of data.groves) tree(x, z, h, x * 7 + z)
     for (const [e, start, end] of data.edges) {
       const { x, z, dx, dz, len, h, dh, kind, width: w } = e
       const off = (t, l, y) => pt(x + t * dx - (l * dz) / len, z + t * dz + (l * dx) / len, h + dh * t + y)
@@ -163,6 +169,11 @@ export class StreetWorld {
             band(walk, w * side, (w + 1.48) * side, 0.055, start + 4 / len, end - 4 / len)
         }
       if (Math.max(h, h + dh) > 0.4) {
+        // Close the underside between the two fascia panels, including
+        // climbing ramps. Both ends share the road section's tangent.
+        band(walk, -w, w, -0.67, start - 0.35 / len, end + 0.35 / len)
+        for (const t of [start, end])
+          walk.panel(off(t, -w, -0.68), off(t, w, -0.68), off(t, w, 0.02), off(t, -w, 0.02), 0, 0, 1, 1)
         for (const side of [-1, 1]) {
           const l = side * w
           walk.panel(
@@ -187,71 +198,94 @@ export class StreetWorld {
         add('modern-led-street-light', q.x, q.z, 6.1, Math.atan2(dz, dx))
       }
     }
+    const shells = []
     for (const b of data.buildings) {
-      const [x, z, size, depth, angle] = b,
-        k = x * 13 + z * 17,
-        r = rand(k),
-        w = Math.min(43, size),
-        d = Math.min(w, depth),
+      const [x, z, w, d, angle] = b,
+        seed = x * 13 + z * 17,
+        r = rand(seed),
         a = angle * 0.01
-      const height = w > 23 ? 5.7 + rand(k + 1) * 4 : r > 0.73 ? 6 : 3.65
-      const cs = Math.cos(a),
-        sn = Math.sin(a),
-        p = (u, v, h) => pt(x + u * cs + v * sn, z - u * sn + v * cs, h)
-      const corners = [
-        [-0.5, -0.5],
-        [0.5, -0.5],
-        [0.5, 0.5],
-        [-0.5, 0.5],
-      ]
-      const poly = (y, W = w, D = d) => corners.map(([u, v]) => p(u * W, v * D, y))
-      const floor = poly(-0.44),
-        top = poly(height)
-      const chosen = w > 21 ? stores : homes
-      const real = detail && w > 8 && d >= 5
-      if (real) {
-        const near = city.nearest(x, z)
-        const facing = near ? Math.atan2(near.X - x, near.Z - z) : a
-        const yaw = a + (Math.round(((facing - a) * 2) / Math.PI) * Math.PI) / 2
-        add(chosen[Math.floor(r * chosen.length)], x, z, Math.min(w, 28), yaw)
+      let site = this.fronts.get(b)
+      if (!site) {
+        const road = city.nearest(x, z)
+        const facing = road ? Math.atan2(road.X - x, road.Z - z) : a
+        const quarter = Math.round(((facing - a) * 2) / Math.PI)
+        const yaw = a + (quarter * Math.PI) / 2
+        // The long axis of an OSM footprint may run perpendicular to
+        // the street. Fit both axes in the model's rotated frame.
+        const width = quarter % 2 ? d : w,
+          depth = quarter % 2 ? w : d
+        const choices = w > 21 && d >= 10 ? stores : homes
+        let best = 0.79
+        site = {}
+        for (let i = 0; i < choices.length; i++) {
+          const key = choices[(i + Math.floor(r * choices.length)) % choices.length]
+          const fit = envelope(key, width, depth)
+          if (fit.fit > best) {
+            site = { key, yaw, span: fit.width }
+            best = fit.fit
+            if (best >= 0.94) break
+          }
+        }
+        this.fronts.set(b, site)
+      }
+      if (site.key) {
+        const { key, yaw, span } = site
+        shells.push([key, pt(x, z, -0.105), span, yaw])
+        if (detail) add(key, x, z, span, yaw, -0.105)
         if (!city.pilot && w < 22 && r > 0.27) {
-          const q = p(w * 0.39, d * 0.46, 0)
-          add('tree_small_02', q.x, q.z, 3.5 + rand(k + 9) * 6, r * 6, -0.24, 'y')
+          const qx = x + w * 0.48 * Math.cos(a) + d * 0.53 * Math.sin(a),
+            qz = z - w * 0.48 * Math.sin(a) + d * 0.53 * Math.cos(a)
+          const q = city.nearest(qx, qz)
+          if (!q || q.d > q.e.width + 3) tree(qx, qz, 3.5 + rand(seed + 9) * 6, seed)
         }
-      } else {
-        const wall = tint(palette[Math.floor(r * palette.length)])
-        for (let j = 0; j < 4; j++) {
-          const n = (j + 1) % 4
-          houses.panel(floor[j], floor[n], top[n], top[j], 0, 0, 1, 1, wall)
-        }
-        const roof = w < 23 ? poly(height + 1.85, w * 0.8, 0.12) : top
-        const slate = tint(r > 0.5 ? 0x6f6156 : 0x525860)
-        for (let j = 0; j < 4; j++) {
-          const n = (j + 1) % 4
-          houses.panel(top[j], top[n], roof[n], roof[j], 0, 0, 1, 1, slate)
-        }
-        houses.panel(...roof, 0, 0, 1, 1, slate)
+        continue
+      }
+      // Small outbuildings get a low pitched roof and garage doors at
+      // the same scale at every distance, instead of a shrunken home.
+      const cs = Math.cos(a),
+        sn = Math.sin(a)
+      const p = (u, v, h) => pt(x + u * cs + v * sn, z - u * sn + v * cs, h)
+      const W = Math.min(w * 0.48, 10),
+        D = Math.min(d * 0.48, 4.5),
+        H = 2.95
+      const wall = tint(palette[Math.floor(r * palette.length)]),
+        slate = tint(r > 0.5 ? 0x635850 : 0x565962)
+      const panel = (a, b, c, d, color) => houses.panel(a, b, c, d, 0, 0, 1, 1, color)
+      for (const sign of [-1, 1]) {
+        const u = sign * W,
+          v = sign * D
+        panel(p(-u, v, -0.28), p(u, v, -0.28), p(u, v, H), p(-u, v, H), wall)
+        panel(p(u, v, -0.28), p(u, -v, -0.28), p(u, -v, H), p(u, v, H), wall)
+        panel(p(u, v, H), p(u, -v, H), p(u, 0, H + 1.13), p(u, 0, H + 1.13), wall)
+        panel(p(-u, v, H), p(u, v, H), p(u, 0, H + 1.13), p(-u, 0, H + 1.13), slate)
+        const off = v + sign * 0.035
+        panel(p(-1.4, off, 0), p(1.4, off, 0), p(1.4, off, 2.34), p(-1.4, off, 2.34), tint(0x827e74))
       }
     }
-    roads.finish(root, local)
-    lines.finish(root, gold)
-    stripes.finish(root, chalk)
-    walk.finish(root, pavement)
+    const proxies = buildingShells(root, shells)
+    const trees = rows.length ? plantTrees(root, rows, Infinity) : null
+    const scans = city.road.scans
+    roads.pave(root, scans, local, 0)
+    lines.pave(root, scans, gold, 5)
+    stripes.pave(root, scans, chalk, 4)
+    walk.pave(root, scans, pavement, 1)
     houses.finish(root, fabric)
     for (const [id, items] of specs)
       model(id)
         .then(({ parts, size }) => {
           if (!root.parent || !this.group.parent) return
+          normalizeBuilding(id, items)
+          proxies?.loaded(id)
           for (const { geo, mat } of parts) {
             const material = mat
             const mesh = new T.InstancedMesh(geo, material, items.length)
-            items.forEach(([, p, k, a, mode], i) => {
+            items.forEach(([, p, k, a, mode, , stretch = 1], i) => {
               const sc = k / (mode === 'foot' ? Math.max(size.x, size.z) : size.y)
               mesh.setMatrixAt(
                 i,
                 new T.Matrix4()
                   .makeRotationY(a)
-                  .scale(new V(sc, sc, sc))
+                  .scale(new V(sc, sc * stretch, sc))
                   .setPosition(p),
               )
             })
@@ -260,9 +294,10 @@ export class StreetWorld {
           }
         })
         .catch(console.warn)
-    return { root, detail }
+    return { root, detail, trees }
   }
-  remove(root) {
+  remove({ root, trees }) {
+    trees?.dispose()
     root.removeFromParent()
     root.traverse((o) => {
       if (o.userData.single) o.geometry.dispose()
@@ -285,18 +320,21 @@ export class StreetWorld {
         const old = this.live.get(key),
           detail = dist < (eco ? 196 : 257) + (old?.detail ? 53 : 0)
         wanted.add(key)
-        if (old && old.detail === detail) continue
-        if (old) this.remove(old.root)
-        this.live.set(key, this.make(key, data, detail))
+        if (!old || old.detail !== detail) {
+          if (old) this.remove(old)
+          this.live.set(key, this.make(key, data, detail))
+        }
+        this.live.get(key).trees?.update(Math.max(0, dist - width * 0.7071), eco, x, z)
       }
     for (const [k, v] of this.live)
       if (!wanted.has(k)) {
-        this.remove(v.root)
+        this.remove(v)
         this.live.delete(k)
       }
   }
   dispose() {
-    this.remove(this.group)
+    for (const cell of this.live.values()) this.remove(cell)
+    this.remove({ root: this.group })
     this.live.clear()
   }
 }

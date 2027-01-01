@@ -88,6 +88,13 @@ const shade = `
      float margin=smoothstep(10.48,11.30,x+.18*(blot-.5));
      base=mix(base,texture2D(ballast,st/2.).rgb*.62,.48*margin);
    }
+   if(kind==18.||kind==19.) {
+     float x=abs(vCourse.y),line=.14;
+     float edge=line+(kind==19.?7.4:3.7);
+     float wear=abs(abs(mod(x-line,3.7)-1.85)-.81);
+     scuff=.76*(1.-smoothstep(.07,.34,wear));
+     base=mix(base,texture2D(ballast,st/2.).rgb*.56,.58*smoothstep(edge+.73,edge+2.,x+.21*blot));
+   }
    if(kind==9.)scuff=.18+.25*blot;
    if(kind==16.){base=vec3(.024);rough=.48;}
    if(kind==17.){base=vec3(.092,.087,.08);rough=.57;}

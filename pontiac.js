@@ -321,13 +321,13 @@ function interstate(root, city, s, origin, kit) {
   geometry(root, ...paint, kit.overlay, 2)
 }
 export async function initPontiac(road, renderer, interstateOnly = false) {
-  const city = configurePontiac(road)
   const [p, q] = await Promise.allSettled([loadSurface(renderer), roadPacks(interstateOnly)])
   if (q.status === 'rejected') {
     p.value?.dispose()
     throw q.reason
   }
   if (p.status === 'rejected') throw p.reason
+  const city = configurePontiac(road)
   mapStops(city, q.value.controls)
   const kit = p.value,
     { grid, stops } = q.value
@@ -335,9 +335,9 @@ export async function initPontiac(road, renderer, interstateOnly = false) {
     signs = signKit(city, stops)
   const group = new T.Group()
   group.add(signs.things)
-  const releaseBridges = addBridges(group, city, kit)
+  const releaseBridges = addBridges(group, city, kit, grid)
   const land = createPasture(city, group, kit)
-  const trees = createTrees(city, group, land.ground)
+  let trees
   function remove(g) {
     g.removeFromParent()
     g.traverse((m) => {
@@ -357,13 +357,25 @@ export async function initPontiac(road, renderer, interstateOnly = false) {
       interstate(root, city, s, origin, kit)
       boundary(root, city, land, s, origin)
     },
-    update(scene, pivot, eco, w, atlas, free, time) {
+    update(scene, pivot, eco, w, atlas, free, time, station) {
+      if (station < highwayMin - 1220 || station > highwayMax + 1220) {
+        if (group.parent) {
+          group.removeFromParent()
+          for (const t of live.values()) remove(t.group)
+          live.clear()
+          land.clear()
+          trees?.dispose()
+          trees = null
+        }
+        return
+      }
       if (!group.parent) scene.add(group)
       kit.update(w)
       const x = pivot.x - city.x,
         z = pivot.z - city.z
       group.position.set(-x, city.level - pivot.y, -z)
-      land.update(x, z, eco, w, time)
+      land.update(x, z, eco, w, time, station < highwayMin - 155 || station > highwayMax + 155)
+      trees ??= createTrees(city, group, land.ground)
       trees.update(x, z, eco, atlas)
       if (free) q.value.approach(x, z)
       const wanted = new Set()
@@ -394,7 +406,7 @@ export async function initPontiac(road, renderer, interstateOnly = false) {
     dispose() {
       signs.dispose()
       releaseBridges()
-      trees.dispose()
+      trees?.dispose()
       land.dispose()
       q.value.dispose()
       remove(group)

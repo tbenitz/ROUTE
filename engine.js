@@ -280,7 +280,7 @@ export class Engine {
     const view = opt.view,
       interior = view >= 1 && view <= 3
     const w = this.sky.update(sim, dt, time),
-      region = world.update(dt, w),
+      region = world.update(dt, w, this.scale),
       ctr = world.pivot,
       h = ctr.a + c.yaw
     r.shadowMap.enabled = opt.quality === 'High' || (opt.quality === 'Balanced' && this.scale > 0.7)

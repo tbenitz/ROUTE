@@ -1,6 +1,7 @@
 // Coarse terrain in the same east/south frame as Road.point. One tile is
 // ~120 km wide. Only fetch packs touching the current viewing radius.
 import * as T from 'three'
+import { windbreaks } from './windbreaks.js'
 import tiles from './data/relief/index.js'
 const packs = new Map(),
   cache = new Map()
@@ -45,6 +46,7 @@ export class Horizon {
     const colors = new T.BufferAttribute(new Float32Array(dim * dim * 3), 3)
     g.setAttribute('color', colors)
     const weather = (this.visibility = { value: 1 })
+    this.stands = windbreaks(scene, weather)
     const m = new T.MeshLambertMaterial({ map: texture, vertexColors: true, side: T.DoubleSide, fog: false })
     m.onBeforeCompile = (shader) => {
       shader.uniforms.airColor = { value: scene.fog.color }
@@ -57,13 +59,26 @@ export class Horizon {
         )
       shader.fragmentShader =
         'varying float distanceToEye; uniform vec3 airColor; uniform float atmosphere;\n' +
-        shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
- float haze=1.-.87*exp(-distanceToEye*atmosphere/25500.);
+        shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `
+            vec2 p=vMapUv;
+            vec3 large=texture2D(map,p*.42).rgb;
+            vec3 small=texture2D(map,mat2(.8,-.6,.6,.8)*p*3.7).rgb;
+            float relief=clamp((large.g*.66+small.g*.34)*2.85,.34,1.05);
+            diffuseColor.rgb*=relief;
+          `,
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
+ float haze=1.-.79*exp(-distanceToEye*atmosphere/21600.);
+ float foothills=1.-smoothstep(1000.,6700.,distanceToEye);
+ haze=max(haze,foothills*min(.93,.54+.1*atmosphere));
  outgoingLight=mix(outgoingLight,airColor,max(haze,smoothstep(30500.,40400.,distanceToEye)));
  #include <opaque_fragment>`,
-        )
+          )
     }
     this.mesh = new T.Mesh(g, m)
     this.mesh.visible = false
@@ -72,9 +87,14 @@ export class Horizon {
   }
   update(road, s, pivot, reg, w) {
     this.visibility.value = 1 + w.mist * 175 + w.rain * 10 + w.snow * 35 + w.night * 8
+    this.pivot = pivot
+    this.stands.update(this.anchor, pivot)
     if (this.anchor)
       this.mesh.position.set(this.anchor.x - pivot.x, this.anchor.y - pivot.y, this.anchor.z - pivot.z)
-    if (Math.abs(this.last - s) < 170) return
+    if (Math.abs(this.last - s) < 245 && Math.hypot(this.startX - pivot.x, this.startZ - pivot.z) < 245)
+      return
+    this.startX = pivot.x
+    this.startZ = pivot.z
     this.last = s
     this.build(road, s, reg).catch((err) => console.warn('Regional relief unavailable', err))
   }
@@ -89,7 +109,7 @@ export class Horizon {
     for (let i = Math.floor(u - rad); i <= u + rad; i++)
       for (let j = Math.floor(v - rad); j <= v + rad; j++) {
         const key = i + '-' + j
-        tasks.push(read(key).then((tile) => (blocks[key] = tile)))
+        tasks.push(read(key).then((tile) => (blocks[i * 256 + j] = tile)))
       }
     await Promise.all(tasks)
     if (this.last !== s) return
@@ -106,27 +126,33 @@ export class Horizon {
     const stone = new T.Color(reg.desert ? 0xce906e : 0xb3a9a3),
       snow = new T.Color(0xfffaff),
       c = new T.Color()
+    function sample(x, z) {
+      const a = u + x / width,
+        b = v + z / width
+      const tile = blocks[Math.floor(a) * 256 + Math.floor(b)]
+      let h = anchor.y - 50
+      if (tile) {
+        const { n, h: data } = tile
+        const tx = Math.min(n - 1.001, Math.max(0, (a % 1) * n - 0.5)),
+          ty = Math.min(n - 1.001, Math.max(0, (b % 1) * n - 0.5)),
+          k = Math.floor(tx) + n * Math.floor(ty)
+        const fx = tx % 1,
+          fy = ty % 1
+        h =
+          2 *
+          ((data[k] * (1 - fx) + data[k + 1] * fx) * (1 - fy) +
+            (data[k + n] * (1 - fx) + data[k + n + 1] * fx) * fy)
+      }
+      return h
+    }
+    this.stands.build(reg, anchor, sample)
+    this.stands.update(anchor, this.pivot)
     for (let j = 0; j < dim; j++)
       for (let i = 0; i < dim; i++) {
         const x = axis(i),
           z = axis(j),
           idx = i + j * dim,
-          a = u + x / width,
-          b = v + z / width
-        const tile = blocks[Math.floor(a) + '-' + Math.floor(b)]
-        let h = anchor.y - 50
-        if (tile) {
-          const { n, h: data } = tile
-          const tx = Math.min(n - 1.001, Math.max(0, (a % 1) * n - 0.5)),
-            ty = Math.min(n - 1.001, Math.max(0, (b % 1) * n - 0.5)),
-            k = Math.floor(tx) + n * Math.floor(ty)
-          const fx = tx % 1,
-            fy = ty % 1
-          h =
-            2 *
-            ((data[k] * (1 - fx) + data[k + 1] * fx) * (1 - fy) +
-              (data[k + n] * (1 - fx) + data[k + n + 1] * fx) * fy)
-        }
+          h = sample(x, z)
         let y = h - anchor.y - 8 - (x * x + z * z) / 14700000
         if (x * x + z * z < 7900000)
           for (const r of profile) {
@@ -136,19 +162,31 @@ export class Horizon {
         if (area && x * x + z * z < 112000000)
           y = Math.min(y, area.ground(x + anchor.x - area.x, z + anchor.z - area.z) - anchor.y - 6)
         p.setXYZ(idx, x, y, z)
-        uv.setXY(idx, x / 370, z / 370)
+        uv.setXY(idx, (x + anchor.x) / 370, (z + anchor.z) / 370)
         c.copy(green)
           .lerp(stone, T.MathUtils.smoothstep(h, 2450, 3640))
           .lerp(snow, T.MathUtils.smoothstep(h + Math.sin(x * 0.007 + z * 0.005) * 72, 3590, 4210))
-        color.setXYZ(idx, c.r * 1.85, c.g * 1.85, c.b * 1.85)
+        // The neighbouring samples already exist, avoiding two more DEM reads.
+        if (i && j) {
+          const slope =
+            Math.abs((y - p.getY(idx - 1)) / (x - p.getX(idx - 1))) +
+            Math.abs((y - p.getY(idx - dim)) / (z - p.getZ(idx - dim)))
+          c.lerp(
+            stone,
+            0.76 * T.MathUtils.smoothstep(slope, 0.31, 1.26) * (1 - T.MathUtils.smoothstep(h, 3470, 4230)),
+          )
+        }
+        color.setXYZ(idx, c.r, c.g, c.b)
       }
     for (const attr of [p, color, uv]) attr.needsUpdate = true
     this.mesh.geometry.computeVertexNormals()
     this.mesh.visible = true
-    this.mesh.position.set(0, 0, 0)
+    const pivot = this.pivot
+    this.mesh.position.set(anchor.x - pivot.x, anchor.y - pivot.y, anchor.z - pivot.z)
   }
   dispose() {
     this.last = null
+    this.stands.dispose()
     this.mesh.removeFromParent()
     this.mesh.material.dispose()
     this.mesh.geometry.dispose()

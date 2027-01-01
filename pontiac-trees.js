@@ -1,4 +1,4 @@
-import * as T from 'three'
+import { plantTrees } from './trees.js'
 import { highwayMin, highwayMax } from './pontiac-course.js'
 import { rand } from './road.js'
 
@@ -78,14 +78,9 @@ function landscape(city) {
       if ((x - e.x) ** 2 + (z - e.z) ** 2 < r * r) return
     }
     if (!clear(x, z)) return
-    const tile = bush ? 6 : [0, 0, 3, 3, 2, 2, 4, 0, 1][Math.floor(rand(k + 55) * 9)]
-    const w =
-      h *
-      (tile === 0 ? 1.18 : tile === 1 ? 1.05 : tile === 3 ? 1.11 : bush ? 1.32 : 0.96) *
-      (0.79 + 0.51 * rand(k + 21))
     const r = Math.min(h * 0.22, 4)
     reserve(x, z, x, z, r + 2, { x, z, w: r })
-    add(grid, key(x, z), { x, z, h, w, tile, k })
+    add(grid, key(x, z), { x, z, h, seed: k, bush, pine: !bush && rand(k + 90) < 0.075 })
   }
   // Offset residential trees into yards, allowing both open lawns and mature
   // blocks. No accessory building trees are needed in the map renderer.
@@ -156,177 +151,40 @@ function landscape(city) {
   return grid
 }
 
-// Foliage and the trunk share the exact atlas pivot across all orientations.
-// Blend curved normals around each crown so the sun does not light entire
-// planes at once. Keep both sides of the leaves bright in backlight.
-function foliage(group, rows, ground, material, shade, close) {
-  const pos = [],
-    norm = [],
-    uv = [],
-    color = [],
-    indices = []
-  const foot = [],
-    coords = [],
-    faces = []
-  for (const { x, z, h, w, tile, k } of rows) {
-    const y = ground(x, z)
-    const yaw = rand(k + 37) * Math.PI
-    const tint = 1.02 + rand(k + 12) * 0.74
-    const r = tint * (0.72 + 0.3 * rand(k + 9)),
-      g = tint * (0.94 + 0.26 * rand(k + 10)),
-      b = tint * (0.8 + 0.41 * rand(k + 22))
-    const bottom = y - 0.12
-    function panel(t, X, Z, Y, width, height, index) {
-      const cx = Math.cos(t),
-        cz = Math.sin(t)
-      const o = pos.length / 3
-      for (const [u, v] of [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ]) {
-        const l = (u - (index === 3 ? 0.47 : 0.5)) * width
-        pos.push(x + v * (X - x) + cx * l, Y + v * height, z + v * (Z - z) + cz * l)
-        const d = (u - 0.5) * 1.15
-        norm.push(d * cx, 0.78, d * cz)
-        uv.push(((index % 4) + 0.011 + u * 0.978) / 4, (3 - Math.floor(index / 4) + 0.005 + v * 0.987) / 4)
-        const tone = v ? 1.22 : 0.57
-        color.push(r * tone, g * tone, b * tone)
-      }
-      indices.push(o, o + 1, o + 2, o, o + 2, o + 3)
-    }
-    for (let j = 0; j < 2; j++) panel(yaw + (j * Math.PI) / 2, x, z, bottom, w, h, tile)
-    if (!close) continue
-    if (tile !== 6) {
-      // Give adjacent crowns their own depth and open gaps between boughs.
-      for (let j = 0; j < 3; j++) {
-        const t = yaw + (j * Math.PI * 2) / 3
-        const reach = w * (tile < 2 ? 0.155 : 0.192)
-        const height = 0.41 + rand(k + j * 3) * 0.19
-        panel(
-          t + 0.96,
-          x + Math.cos(t) * reach,
-          z + Math.sin(t) * reach,
-          bottom + h * (0.27 + 0.085 * rand(k + 71 + j)),
-          w * height * (tile > 1 ? 1.2 : 1.02),
-          h * height,
-          tile < 2 ? tile : j === 2 ? 0 : tile,
-        )
-      }
-    }
-    const o = foot.length / 3
-    for (const [a, c] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ]) {
-      const X = x + a * w * 0.5,
-        Z = z + c * w * 0.42
-      foot.push(X, ground(X, Z) + 0.052, Z)
-      coords.push(a, c)
-    }
-    faces.push(o, o + 1, o + 2, o, o + 2, o + 3)
-  }
-  function make(points, coords, order, mat) {
-    const geom = new T.BufferGeometry()
-    geom.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-    geom.setAttribute('uv', new T.Float32BufferAttribute(coords, 2))
-    geom.setIndex(order)
-    const mesh = new T.Mesh(geom, mat)
-    group.add(mesh)
-    return mesh
-  }
-  const crowns = make(pos, uv, indices, material)
-  crowns.geometry.setAttribute('normal', new T.Float32BufferAttribute(norm, 3))
-  crowns.geometry.setAttribute('color', new T.Float32BufferAttribute(color, 3))
-  crowns.castShadow = close
-  return close ? [crowns, make(foot, coords, faces, shade)] : [crowns]
-}
+// Stream individual trees into shared buffers, independent of street tile and
+// road chunk boundaries. Cache ground height after the first visit to a stand.
 export function createTrees(city, group, ground) {
-  const rows = landscape(city),
-    live = new Map()
-  const leaves = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, alphaTest: 0.195 })
-  leaves.onBeforeCompile = (shader) => {
-    // Avoid filtering into neighbouring atlas cells at oblique angles.
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <map_fragment>',
-        `
-      vec2 rim=.5-abs(fract(vMapUv*4.)-.5);
-      float safeMip=clamp(min(rim.x,rim.y)*315.,1.,54.);
-      float footprint=2048.*max(length(dFdx(vMapUv)),length(dFdy(vMapUv)));
-      diffuseColor*=textureLod(map,vMapUv,log2(clamp(footprint,1.,safeMip)));
-    `,
-      )
-      .replace(
-        '#include <normal_fragment_begin>',
-        T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
-      )
-  }
-  const shade = new T.MeshBasicMaterial({
-    color: 0x121809,
-    transparent: true,
-    opacity: 0.52,
-    depthWrite: false,
-    side: T.DoubleSide,
-  })
-  shade.forceSinglePass = true
-  shade.defines = { USE_UV: '' }
-  shade.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <color_fragment>',
-      `
-      float r=length(vUv);
-      diffuseColor.a*=.68*(1.-smoothstep(.05,1.,r))+.32*(1.-smoothstep(.03,.28,r));
-    `,
-    )
-  }
-  function remove(list) {
-    for (const m of list) {
-      m.removeFromParent()
-      m.geometry.dispose()
-    }
-  }
+  const grid = landscape(city)
+  const rows = []
+  const trees = plantTrees(group, rows)
   let lastX = Infinity,
     lastZ = Infinity,
     lastEco
   return {
-    update(x, z, eco, atlas) {
-      if (!leaves.map) leaves.map = atlas
-      if (eco === lastEco && (x - lastX) ** 2 + (z - lastZ) ** 2 < 225) return
+    update(x, z, eco) {
+      if (eco === lastEco && (x - lastX) ** 2 + (z - lastZ) ** 2 < 49) return
+      lastEco = eco
       lastX = x
       lastZ = z
-      lastEco = eco
-      const wanted = new Set()
-      for (let i = Math.floor(x / size) - 4; i <= Math.floor(x / size) + 4; i++) {
-        for (let j = Math.floor(z / size) - 4; j <= Math.floor(z / size) + 4; j++) {
-          const id = i * 1000 + j,
-            batch = rows.get(id)
-          if (!batch) continue
-          const d = Math.hypot(x - (i + 0.5) * size, z - (j + 0.5) * size)
-          if (d > (eco ? 900 : 1140)) continue
-          wanted.add(id)
-          const prev = live.get(id)
-          const near = d < (prev?.close ? 349 : 309)
-          if (prev?.close === near) continue
-          if (prev) remove(prev.meshes)
-          live.set(id, { close: near, meshes: foliage(group, batch, ground, leaves, shade, near) })
+      rows.length = 0
+      const d = eco ? 930 : 1180
+      for (let i = Math.floor((x - d) / size); i <= Math.floor((x + d) / size); i++) {
+        for (let j = Math.floor((z - d) / size); j <= Math.floor((z + d) / size); j++) {
+          const cell = grid.get(i * 1000 + j)
+          if (!cell) continue
+          for (const p of cell) {
+            if ((x - p.x) ** 2 + (z - p.z) ** 2 > d * d) continue
+            p.y ??= ground(p.x, p.z)
+            rows.push(p)
+          }
         }
       }
-      for (const [id, v] of live)
-        if (!wanted.has(id)) {
-          remove(v.meshes)
-          live.delete(id)
-        }
+      trees.update(0, eco, x, z)
     },
     dispose() {
-      for (const v of live.values()) remove(v.meshes)
-      live.clear()
-      rows.clear()
-      leaves.dispose()
-      shade.dispose()
+      trees.dispose()
+      rows.length = 0
+      grid.clear()
     },
   }
 }

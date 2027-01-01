@@ -23,13 +23,23 @@ export function habitat(city) {
       }
   }
   const path = []
-  const start = highwayMin - 1600
-  for (let s = start; s < highwayMax + 1600; s += 40) {
+  const region = city.road.region(city.m)
+  const start = (city.pilot ? highwayMin : city.lo) - 1600
+  const end = (city.pilot ? highwayMax : city.hi) + 1600
+  for (let s = start; s < end; s += 40) {
     const [x, z] = city.location(s, 0),
       [a, b] = city.location(s + 40, 0)
     const dx = a - x,
       dz = b - z
-    const e = { x, z, dx, dz, len: 1 / (dx * dx + dz * dz), s }
+    const e = {
+      x,
+      z,
+      dx,
+      dz,
+      width: city.pilot ? 12.4 : city.road.at(s).edge + 2,
+      len: 1 / (dx * dx + dz * dz),
+      s,
+    }
     path.push(e)
     reserve(main, x, z, dx, dz, 118, e)
   }
@@ -64,13 +74,25 @@ export function habitat(city) {
       drive: true,
     })
   }
-  const heights = new Float32Array(1 + (highwayMax + 1600 - start) / 5)
+  const heights = new Float32Array(1 + (end - start) / 5)
   const median = new Uint8Array(heights.length)
   for (let i = 0; i < heights.length; i++) {
     const m = start + i * 5
     heights[i] = city.road.terrain(m) - city.level
-    median[i] = city.road.near(m).urban < 0.14
+    median[i] = city.road.highway(m) && city.road.near(m).urban < 0.14 && !region.alpine
   }
-  const data = { main, others, path, start, heights, median, slopeX: city.slopeX, slopeZ: city.slopeZ }
+  const data = {
+    end,
+    agriculture: city.pilot || region.field,
+    arid: region.prairie,
+    main,
+    others,
+    path,
+    start,
+    heights,
+    median,
+    slopeX: city.slopeX,
+    slopeZ: city.slopeZ,
+  }
   return { ...sampler(data), data }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { envelope } from './buildings.js'
 import { rand, clamp } from './road.js'
 
 // The middle distance is built from a continuous atlas of windows and
@@ -317,21 +318,20 @@ export function streetscape({
     shadow(m, x, side ? 3.1 : 5.8, side ? 5.8 : 3.1, base + 0.018)
   }
   for (const lot of plan.lots) {
-    const { m, side, x, w, key, seed: k, type, zone: z, back } = lot
+    const { m, side, x, w: parcel, key, seed: k, type, zone: z, back } = lot
     const r = road.at(m),
       e = r.edge
     const home = type === 'homes' || type === 'edge' || type === 'farmhouse'
     const rural = type === 'barn' || type === 'silo' || type === 'farmhouse'
     const store = type === 'retail' || type === 'industry'
-    const setback = x - w / 2
+    const { w, d, width } = envelope(key, parcel)
+    const setback = x - d / 2
     const h = relief(m, side, x) + 0.09
     const slope = Math.abs(r.grade)
     const yaw = -side * (pi / 2 - (0.016 + rand(k + 25) * (rural ? 0.29 : home ? 0.13 : 0.073)))
-    const width = w * (key === 'corner-cafe-building' || key === 'country-general-store' ? 0.71 : 1)
-    const lift = store || home ? 0.9 + rand(k + 252) * 0.16 : 0.88 + rand(k + 184) * 0.26
-    add(key, m, side * x, width, yaw, 'foot', h, walls[Math.floor(rand(k + 57) * walls.length)], lift)
+    add(key, m, side * x, width, yaw, 'foot', h, walls[Math.floor(rand(k + 57) * walls.length)])
     // Dark contact band and a recessed foundation in sloping streets.
-    shadow(m, side * x, w * 1.34, w * 1.3, h + (z.urban && !r.highway ? 0.075 : 0.022))
+    shadow(m, side * x, w * 1.34, d * 1.3, h + (z.urban && !r.highway ? 0.075 : 0.022))
     if (slope > 0.01 || rural) {
       const p = road.point(m),
         o = loc(m, x * side, h)
@@ -340,8 +340,8 @@ export function streetscape({
       const foot = (x, z) =>
         o
           .clone()
-          .addScaledVector(a, x * width * 0.34)
-          .addScaledVector(b, z * width * 0.39)
+          .addScaledVector(a, x * d * 0.34)
+          .addScaledVector(b, z * w * 0.39)
       let last = foot(-1, -1)
       for (let [dx, dz] of [
         [1, -1],
@@ -360,7 +360,7 @@ export function streetscape({
       if (type === 'silo') continue
       const driveway = m + (rand(k + 192) > 0.5 ? 1 : -1) * Math.min(w * 0.25, 5.7)
       const low = e + 1.9,
-        high = x - w * 0.31
+        high = x - d * 0.31
       deck(
         driveway,
         side * (low + high) * 0.5,
@@ -531,6 +531,6 @@ export function streetscape({
   shade.finish(root, materials.shadows)
   stone.finish(root, materials.trim)
   city.finish(root, materials.masonry, true)
-  grass.finish(root, materials.field)
+  grass?.finish(root, materials.field)
 }
 const wireMaterial = new T.LineBasicMaterial({ color: 0x33373a, transparent: true, opacity: 0.64 })

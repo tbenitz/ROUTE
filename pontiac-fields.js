@@ -34,6 +34,7 @@ export function sampler(data) {
   function sample(x, z, out) {
     const id = key(x, z)
     let md = Infinity,
+      width = 12.4,
       station = 0
     const lines = main.get(id)
     let first = 0,
@@ -52,6 +53,7 @@ export function sampler(data) {
         d = (a - e.dx * t) ** 2 + (b - e.dz * t) ** 2
       if (d < md) {
         md = d
+        width = e.width
         station = e.s + 40 * t
       }
     }
@@ -72,7 +74,7 @@ export function sampler(data) {
       }
     }
     const road = Math.sqrt(md),
-      rim = road - 12.4,
+      rim = road - width,
       edge = Math.min(street, rim)
     const slope = slopeX * x + slopeZ * z
     const q = (station - start) * 0.2,
@@ -93,25 +95,38 @@ export function sampler(data) {
       0.15 * smooth(1, 6, street) * (1 - smooth(6, 14, street)) * smooth(0, 16, lot) * smooth(2, 12, rim)
     // The median and carriageways are separate meshes. The road edge always
     // wins the depth test, including through the bends at the edge of town.
-    const field = smooth(30, 41, road) * smooth(6, 19, street) * smooth(13, 45, lot) * smooth(10, 21, bank)
+    const field = data.agriculture
+      ? smooth(30, 41, road) *
+        smooth(6, 19, street) *
+        smooth(13, 45, lot) *
+        smooth(10, 21, bank) *
+        smooth(1, 8, drive)
+      : 0
     const parcelX = Math.floor((x + 114) / 281),
       parcelZ = Math.floor((z + 87) / 363)
     const variety =
       ((((parcelX * 137 + parcelZ * 277 + parcelX * parcelZ * 71 + 19) % 503) + 503) % 503) / 503
     const crop = variety < 0.47 ? 1 : variety < 0.86 ? 2 : 3
     out.median = median[k]
+    // Tuck the shoulder under the neighbouring ordinary terrain rather
+    // than drawing the two at equal depth outside the mapped road.
+    const outside = Math.max(start + 1600 - station, station - (data.end - 1600))
+    h -= smooth(-1, 30, outside) * 2.3 * (1 - smooth(120, 250, road))
     out.h = h
-    out.field = field
+    out.field = field * (1 - smooth(-4, 1, outside))
     out.road = road
     out.rim = rim
     out.edge = edge
     out.drive = drive
     out.bank = bank
     out.lot = lot
-    out.crop = crop
+    const a = x + 114 - parcelX * 281,
+      b = z + 87 - parcelZ * 363
+    out.margin = Math.min(a, 281 - a, b, 363 - b)
+    out.crop = data.arid && crop === 1 ? 3 : crop
     out.variety = variety
     out.open = open
-    out.mute = 1 - 0.35 * smooth(9, 1, lot)
+    out.mute = 1 - 0.37 * smooth(9, 1, lot) - 0.26 * drain - 0.17 * smooth(6, 0, drive)
     return h
   }
   const temp = {}
@@ -122,12 +137,20 @@ export function terrain(i, j, N, env) {
   const xyz = [],
     uv = [],
     zones = [],
+    canopy = [],
     indices = [],
     s = {}
   function vertex(x, z, h) {
     xyz.push(x, s.h + h, z)
     uv.push(x, z)
     zones.push(s.field, s.open, s.mute)
+    // A low, continuous canopy carries the crop past the last stalks.
+    canopy.push(
+      smooth(0.68, 1, s.field) *
+        smooth(2, 7, s.margin) *
+        (s.crop === 3 ? 0.08 : s.crop === 1 ? 1.62 : 0.61) *
+        (0.95 + 0.13 * rand(x * 39 + z)),
+    )
   }
   const index = (a, b) => a + b * (N + 1)
   for (let b = 0; b <= N; b++)
@@ -147,6 +170,7 @@ export function terrain(i, j, N, env) {
         k = xyz.length / 3
       xyz.push(xyz[q * 3], xyz[q * 3 + 1] - 3, xyz[q * 3 + 2])
       uv.push(uv[q * 2], uv[q * 2 + 1])
+      canopy.push(canopy[q])
       zones.push(zones[q * 3], zones[q * 3 + 1], zones[q * 3 + 2])
       if (n) indices.push(q, k, k - 1, q, k - 1, side(n - 1))
     }
@@ -155,6 +179,7 @@ export function terrain(i, j, N, env) {
     position: new Float32Array(xyz),
     uv: new Float32Array(uv),
     zone: new Float32Array(zones),
+    canopy: new Float32Array(canopy),
     index: new Uint16Array(indices),
   }
 }
@@ -186,19 +211,19 @@ export function grow(i, j, level, env) {
   }
   // Thin, individually tilted blades break the silhouettes of the larger
   // bunches beside the wheel-height camera. Negative U selects their solid tint.
-  function fan(x, z, y, angle, h, tone, seed) {
-    for (let i = 0; i < 9; i++) {
+  function fan(x, z, y, angle, h, tone, seed, count = 9) {
+    for (let i = 0; i < count; i++) {
       const phi = angle + 2.4 * i
       const c = Math.cos(phi),
         s = Math.sin(phi)
       const base = pos.length / 3,
         k = seed + i * 5
-      const width = 0.008 + rand(k + 21) * 0.011
-      const reach = 0.079 + 0.19 * rand(k + 12)
+      const width = 0.005 + rand(k + 21) * 0.009
+      const reach = 0.064 + 0.335 * rand(k + 12)
       const u = x + c * reach * 0.71,
         v = z + s * reach * 0.71
       const t = h * (0.66 + 0.5 * rand(k + 32))
-      const r = 0.73 + 0.64 * rand(k + 64)
+      const r = 0.58 + 0.74 * rand(k + 64)
       pos.push(
         u - s * width,
         y,
@@ -213,7 +238,7 @@ export function grow(i, j, level, env) {
       for (let n = 0; n < 3; n++) {
         const light = tone * r * (n === 2 ? 1.07 : 0.28)
         uv.push(-0.01, 0.514)
-        col.push(0.158 * light, 0.207 * light, 0.04 * light)
+        col.push(0.131 * light, 0.195 * light, 0.033 * light)
         normal.push(0.29 * c, 1, 0.29 * s)
         height.push(n === 2 ? t : 0)
       }
@@ -226,21 +251,60 @@ export function grow(i, j, level, env) {
     const x = (i + rand(p)) * size,
       z = (j + rand(p + 1)) * size
     env.sample(x, z, s)
-    const median = s.road < 1.01 && s.median
+    const median = s.road < 1.134 && s.median
     if (!median && (s.edge < 0.58 || s.drive < 0.25 || s.lot < 0.32 || s.field > 0.85 || s.bank < 3.5))
       continue
     const clipped = median || s.edge < 2.8 || s.lot < 15
     const dry = rand(p + 2) < 0.21 + 0.2 * Math.sin(z * 0.18 + x * 0.33)
     const stature =
       (0.67 + 0.62 * rand(p + 4)) *
-      (clipped ? 0.196 : (0.405 + 0.105 * Math.cos(z * 0.43 + x * 0.14)) * (dry ? 1.43 : 1))
-    const width = clipped ? 0.76 : 1.1
+      (clipped ? 0.193 : (0.405 + 0.105 * Math.cos(z * 0.43 + x * 0.14)) * (dry ? 1.43 : 1))
+    const width = 0.59 + rand(p + 11) * 0.38
     const angle = rand(p + 6) * Math.PI
     const y = median ? s.h + 0.104 : s.h - 0.036
-    const tone = 0.71 + rand(p + 9) * 0.41
+    const tone = 0.62 + rand(p + 9) * 0.35 + 0.125 * Math.sin(x * 0.17 + z * 0.26)
+    if (clipped) {
+      fan(x, z, y, angle, stature, tone * 1.19, p + 14593, level === 2 ? 17 : 7)
+      continue
+    }
     plant(x, z, y, angle, width, stature, tone, +dry)
-    if (level === 2 && n < 745) fan(x, z, y, angle, stature, tone, p + 14593)
-    if (level === 2 && n < 420) plant(x, z, y, angle + Math.PI / 2, width, stature * 0.97, tone * 1.04, +dry)
+    if (level === 2 && n < 676) fan(x, z, y, angle, stature, tone, p + 14593)
+    if (n < (level === 2 ? 680 : 110))
+      plant(x, z, y, angle + Math.PI / 2, width, stature * 0.97, tone * 1.04, +dry)
+  }
+  // Alternating, folded leaves break up the silhouette of the first rows.
+  // Two segments per leaf and a fine central tassel share the grass batch.
+  function stalk(x, y, z, h, p, tone) {
+    const base = pos.length / 3
+    const vertex = (dx, dz, t, light, nx, nz, straw = false) => {
+      pos.push(x + dx, y + h * t, z + dz)
+      uv.push(-0.01, 0.22)
+      normal.push(nx, 1, nz)
+      const f = tone * light
+      if (straw) col.push(0.48 * f, 0.36 * f, 0.085 * f)
+      else col.push(0.091 * f, 0.162 * f, 0.021 * f)
+      height.push(t * h)
+    }
+    vertex(-0.024, 0, 0, 0.34, -0.3, 0)
+    vertex(0.024, 0, 0, 0.34, 0.3, 0)
+    vertex(0.02, 0, 1.06, 1.14, 0, 0, true)
+    tri.push(base, base + 1, base + 2)
+    const angle = rand(p + 15) * 6.28
+    for (let j = 0; j < 6; j++) {
+      const t = 0.135 + j * 0.119,
+        a = angle + j * 2.91,
+        u = Math.cos(a),
+        v = Math.sin(a),
+        l = 0.65 - 0.047 * j,
+        w = 0.049 + 0.015 * rand(p + 171 * j),
+        b = pos.length / 3,
+        light = 0.62 + 0.12 * j + 0.23 * rand(p + j + 32)
+      vertex(0, 0, t, light * 0.51, u * 0.4, v * 0.4)
+      vertex(l * 0.53 * u + w * v, l * 0.53 * v - w * u, t + 0.164, light, u * 0.44, v * 0.44)
+      vertex(l * 0.53 * u - w * v, l * 0.53 * v + w * u, t + 0.167, light, u * 0.24, v * 0.24)
+      vertex(l * u, l * v, t + 0.078 + rand(p + j) * 0.075, light * 1.19, u * 0.21, v * 0.21)
+      tri.push(b, b + 1, b + 2, b + 2, b + 1, b + 3)
+    }
   }
   // Furrows have world-fixed orientation and spacing. Mown and harvested plots
   // get their texture from the ground and don't allocate any corn stalks.
@@ -250,9 +314,22 @@ export function grow(i, j, level, env) {
       const x = i * size + 0.8 * (a + 0.5),
         z = j * size + 2.4 * (b + 0.5)
       env.sample(x, z, s)
-      if (s.field < 0.66 || s.crop === 3) continue
+      if (s.field < 0.66 || s.crop === 3 || s.margin < 2.8) continue
+      // Paired tractor wheelings reappear in the shader beyond the geometry.
+      if ((((i * 30 + a) % 36) + 36) % 36 === 7 || (((i * 30 + a) % 36) + 36) % 36 === 9) continue
       const height = (s.crop === 1 ? 1.84 : 0.74) * (0.92 + rand(p) * 0.14) * clamp(s.field * 2 - 0.82)
-      const tone = 0.79 + rand(p + 2) * 0.37
+      const tone = 0.53 + rand(p + 2) * 0.32 + 0.075 * Math.sin(x * 0.21 + z * 0.07)
+      if (level === 2 && s.crop === 1 && (s.field < 0.99 || s.margin < 11 || s.road < 54)) {
+        for (let n = 0; n < 2; n++)
+          stalk(
+            x + 0.09 * rand(p + n) - 0.04,
+            s.h - 0.045,
+            z - 0.63 + n * 1.17 + 0.22 * rand(p + 8 * n),
+            height,
+            p + 103 * n,
+            tone,
+          )
+      }
       plant(x, z, s.h - 0.05, Math.PI * 0.5 + 0.12 * (rand(p + 4) - 0.5), 2.65, height, tone, s.crop + 1)
       if (a % 3 === 0) plant(x, z, s.h - 0.065, 0, 2.66, height * 0.96, tone, s.crop + 1)
     }
@@ -263,7 +340,7 @@ export function grow(i, j, level, env) {
     color: new Float32Array(col),
     normal: new Float32Array(normal),
     height: new Float32Array(height),
-    index: new Uint16Array(tri),
+    index: pos.length > 65535 * 3 ? new Uint32Array(tri) : new Uint16Array(tri),
   }
 }
 export function buffers(env, { i, j, n, plants }) {

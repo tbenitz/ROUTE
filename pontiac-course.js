@@ -1,5 +1,5 @@
 import { along } from './network.js'
-// Only the trial opts in. Keep shared atlas arrays immutable for other trips.
+// Configure the I-55 approach on trips that traverse the corridor. Keep shared atlas arrays immutable for other trips.
 export const interstateStart = 148000
 export const trialStart = 151010
 export const highwayMin = 147900,

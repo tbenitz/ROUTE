@@ -1421,14 +1421,14 @@ export class Sim {
         this._nextPlan = this.time + 0.095
       }
       if (c.guide) {
-        let target = this.road.pilot ? clamp(13 + (this.road.pilot.start[1] - c.s) / 26, 13, 27) : 11
+        const pilot = this.road.city(c.free?.m ?? c.s)
+        let target = pilot?.pilot ? clamp(13 + (pilot.start[1] - c.s) / 26, 13, 27) : 11
         if (c.free) {
           const line = this.road.city(c.free.m).spline
           const ahead = along(line, c.free.travel + 19)
           const bend = Math.abs(Math.sin(ahead.yaw - c.yaw))
           target = 13 - 8 * bend
-          const pilot = this.road.pilot
-          if (pilot) {
+          if (pilot?.pilot) {
             const f = c.free
             const e = pilot.edges[f.edge]
             target = Math.min(target, e.kind ? 13 : 10.7)

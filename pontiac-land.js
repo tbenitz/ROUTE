@@ -7,10 +7,23 @@ function terrainMaterial(kit, state) {
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, state, { micro: { value: kit.grassNormal } })
     shader.vertexShader =
-      'attribute vec3 zone; varying vec3 vZone;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=zone;')
+      'attribute vec3 zone; attribute float canopy; varying vec3 vZone;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvZone=zone; transformed.y+=canopy*smoothstep(42.,97.,length((modelMatrix*vec4(position,1.)).xz));',
+      )
     shader.fragmentShader =
-      'uniform sampler2D micro; uniform float frost, rain; varying vec3 vZone;\n' +
+      `uniform sampler2D micro; uniform float frost, rain, prairie; varying vec3 vZone;
+        float grain(vec2 p){
+          vec3 k=fract(p.xyx*vec3(.1031,.0967,.0911));
+          k+=dot(k,k.zyx+31.32);
+          return fract((k.x+k.y)*k.z);
+        }
+        float cloud(vec2 x){
+          vec2 a=floor(x),t=fract(x);t=t*t*(3.-2.*t);
+          return mix(mix(grain(a),grain(a+vec2(1.,0.)),t.x),mix(grain(a+vec2(0.,1.)),grain(a+1.),t.x),t.y);
+        }
+      ` +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -19,26 +32,32 @@ function terrainMaterial(kit, state) {
         vec3 grass=texture2D(map,p*.391).rgb;
         vec2 spin=mat2(.8,.6,-.6,.8)*p;
         vec3 dry=texture2D(map,spin*.175).rgb;
-        float n=.5+.18*sin(p.x*.53+p.y*.76)+.21*sin(p.y*.045-p.x*.25)+.11*cos(p.x*.059+p.y*.083);
-        float patches=smoothstep(.5,1.,n+sin(spin.x*.13)*.17);
-        vec3 soil=mix(grass,dry,.19+.50*patches);
-        float intensity=clamp(soil.g*4.9,.18,1.7);
-        vec3 mat=mix(vec3(.082,.138,.022),vec3(.248,.212,.060),patches*.72);
-        mat=mix(mat,vec3(.118,.176,.038),.6*(1.-vZone.y));
-        mat*=.73+.31*intensity;
-        mat+=.19*soil*vec3(.72,1.1,.5);
+        float microNoise=cloud(spin*1.27);
+        float n=cloud(p*.027)*.44+cloud(spin*.217)*.36+.20*microNoise;
+        float patches=smoothstep(.31,.86,n+.16*prairie);
+        vec3 soil=mix(grass,dry,.14+.42*patches);
+        float intensity=clamp(soil.g*5.,.16,1.7);
+        vec3 mat=mix(vec3(.045,.097,.014),vec3(.216,.183,.059),patches);
+        mat=mix(mat,vec3(.087,.155,.038),.48*(1.-vZone.y));
+        mat*=.47+.54*intensity+.32*microNoise;
+        mat+=.17*soil*vec3(.77,1.,.51);
         vec2 land=(p+vec2(114.,87.))/vec2(281.,363.);
         vec2 d=min(fract(land),1.-fract(land))*vec2(281.,363.);
         vec2 lot=floor(land);
         float r=mod(lot.x*137.+lot.y*277.+lot.x*lot.y*71.+19.,503.)/503.;
         float y=p.x;
-        float fading=1.-smoothstep(.20,.53,fwidth(y));
-        float row=sin(y*7.854+sin(spin.x*.014)*.13);
-        vec3 plant=r<.47?vec3(.068,.125,.016):r<.86?vec3(.129,.185,.039):vec3(.31,.219,.086);
-        plant*=.91+.17*n+.19*row*fading+.13*sin(y*.286)+.16*intensity;
-        float field=vZone.x*smoothstep(.7,3.,min(d.x,d.y));
-        mat=mix(mat,plant,field);
-        mat*=mix(1.,.78+.15*sin(p.x*.124+p.y*.09),smoothstep(.4,1.,field));
+        float fading=1.-smoothstep(.19,.56,fwidth(y));
+        float row=cos(y*7.854);
+        float track=abs(mod(y,28.8)-6.8);
+        float wheels=(1.-smoothstep(.2,.42,abs(track-.8)))*fading;
+        float edge=min(d.x,d.y)+.9*(microNoise-.5);
+        float headland=1.-smoothstep(2.,4.,edge);
+        bool straw=r>=.86||(prairie>.5 && r<.47);
+        vec3 plant=straw?vec3(.315,.218,.076):r<.47?vec3(.057,.112,.015):vec3(.111,.166,.027);
+        float streak=cloud(vec2(y*.37,p.y*.021));
+        plant*=.49+.40*n+.22*streak+.15*intensity+.19*r-.17*row*fading;
+        plant=mix(plant,vec3(.126,.079,.033)*(.43+intensity*.52+n*.49),max(wheels*.78,headland*.83));
+        mat=mix(mat,plant,vZone.x*smoothstep(.55,1.94,edge));
         mat*=vZone.z*(1.-.25*rain);
         diffuseColor.rgb=mix(mat,vec3(.69,.73,.74),clamp(frost*(1.06+n*.18),0.,1.));
       `,
@@ -70,7 +89,7 @@ function producer(env) {
     pending.clear()
   }
   try {
-    worker = new Worker(new URL('./pontiac-worker.js', import.meta.url), { type: 'module' })
+    worker = new Worker(new URL('./pontiac-worker.js?v=3', import.meta.url), { type: 'module' })
     worker.onerror = fallback
     worker.onmessage = ({ data: { id, result } }) => {
       const callback = pending.get(id)
@@ -89,7 +108,11 @@ function producer(env) {
         const g = new T.BufferGeometry()
         for (const [a, v] of Object.entries(attributes)) {
           if (a === 'index') g.setIndex(new T.BufferAttribute(v, 1))
-          else g.setAttribute(a, new T.BufferAttribute(v, a === 'uv' ? 2 : a === 'height' ? 1 : 3))
+          else
+            g.setAttribute(
+              a,
+              new T.BufferAttribute(v, a === 'uv' ? 2 : a === 'height' || a === 'canopy' ? 1 : 3),
+            )
         }
         if (!plants) g.computeVertexNormals()
         const mesh = new T.Mesh(g, material)
@@ -110,13 +133,23 @@ function producer(env) {
 }
 export function createPasture(city, group, kit) {
   const env = habitat(city),
-    state = { frost: { value: 0 }, rain: { value: 0 } }
+    state = { prairie: { value: env.data.arid ? 1 : 0 }, frost: { value: 0 }, rain: { value: 0 } }
   const mat = terrainMaterial(kit, state),
     live = new Map(),
     stream = producer(env),
     grass = roadside(stream, group)
   const median = new T.MeshLambertMaterial({ map: kit.grass, side: T.DoubleSide })
-  median.color.setRGB(0.48, 0.88, 0.29)
+  median.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      vec3 turf=texture2D(map,vMapUv*2.78).rgb;
+      vec3 mixedSod=texture2D(map,vMapUv*.81).rgb;
+      diffuseColor.rgb*=turf*.42+mixedSod*.24+vec3(.045,.071,.012);
+    `,
+    )
+  }
+  median.color.setRGB(0.83, 0.95, 0.57)
   let lx = Infinity,
     lz = Infinity
   function remove(v) {
@@ -127,12 +160,12 @@ export function createPasture(city, group, kit) {
     ground: env.ground,
     sample: env.sample,
     median,
-    update(x, z, eco, w, t) {
+    update(x, z, eco, w, t, approach = false) {
       state.frost.value = w.cover
       state.rain.value = w.wet
-      grass.update(x, z, eco, w, t)
+      if (!approach) grass.update(x, z, eco, w, t)
       if ((lx - x) ** 2 + (lz - z) ** 2 < 14 ** 2) return
-      const jump = Math.hypot(lx - x, lz - z) > 60
+      const jump = !approach && Math.hypot(lx - x, lz - z) > 60
       lx = x
       lz = z
       const X = Math.floor(x / size),
@@ -141,12 +174,12 @@ export function createPasture(city, group, kit) {
       for (let i = X - 7; i <= X + 7; i++)
         for (let j = Z - 7; j <= Z + 7; j++) {
           const d = Math.hypot((i + 0.5) * size - x, (j + 0.5) * size - z)
-          if (d > 1240) continue
+          if (d > (eco ? 1030 : 1240)) continue
           const id = i * 1000 + j,
             old = live.get(id)
           next.add(id)
           const n =
-            d < 245 + (old?.n === 64 ? 50 : 0)
+            d < (eco ? 184 : 235) + (old?.n === 64 ? 50 : 0)
               ? 64
               : d < 430 + (old?.n === 32 ? 50 : 0)
                 ? 32
@@ -171,6 +204,12 @@ export function createPasture(city, group, kit) {
           remove(v)
           live.delete(id)
         }
+    },
+    clear() {
+      for (const v of live.values()) remove(v)
+      live.clear()
+      grass.clear()
+      lx = lz = Infinity
     },
     dispose() {
       for (const v of live.values()) remove(v)

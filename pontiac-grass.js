@@ -2,7 +2,7 @@
 // the ditch is full of irregular bunches, fine blades and occasional seed heads.
 import * as T from 'three'
 import { rand } from './road.js'
-function seedAtlas() {
+export function seedAtlas() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1024
   const c = canvas.getContext('2d')
@@ -34,7 +34,7 @@ function seedAtlas() {
     c.rect(4, 5, 504, 503)
     c.clip()
     if (k < 2) {
-      for (let i = 0; i < 880; i++) {
+      for (let i = 0; i < 384; i++) {
         const x = 16 + 480 * random(),
           h =
             (75 + 315 * random()) *
@@ -45,7 +45,7 @@ function seedAtlas() {
         const col = beige
           ? 'hsl(43 44% ' + (43 + random() * 29) + '%)'
           : 'hsl(' + (67 + random() * 18) + ' 42% ' + (18 + random() * 32) + '%)'
-        blade(x, 514, random() * 106 - 40, h, 1.2 + random() * 3.1, col, 0.32)
+        blade(x, 514, random() * 106 - 40, h, 0.7 + random() * 2.05, col, 0.32)
       }
       for (let i = 0; i < (k === 0 ? 14 : 47); i++) {
         const x = 23 + 420 * random(),
@@ -107,7 +107,7 @@ const size = 24
 export function roadside(stream, group) {
   const mat = new T.MeshLambertMaterial({
     map: seedAtlas(),
-    alphaTest: 0.34,
+    alphaTest: 0.43,
     vertexColors: true,
     side: T.DoubleSide,
   })
@@ -121,12 +121,13 @@ export function roadside(stream, group) {
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
-      float tip=step(.005,height);
+      float tip=smoothstep(.0,.26,height);
       float distanceToCar=length((modelMatrix*vec4(position,1.)).xz);
       float crop=1.-step(.5,uv.y);
-      float waving=.024*sin(wind*1.95+position.z*.83)+.023*sin(wind*1.17+position.x*.69);
+      float waving=.022*sin(wind*1.95+position.z*.83)+.024*sin(wind*1.17+position.x*.69);
+      transformed.z+=tip*.027*sin(wind*1.35+dot(position.xz,vec2(.68,.3)));
       transformed.x+=tip*waving*(1.+crop);
-      transformed.y-=height*smoothstep(.55,1.,distanceToCar*radius/(mix(58.,114.,crop)));
+      transformed.y-=height*smoothstep(.55,1.,distanceToCar*radius/(mix(64.,118.,crop)));
     `,
       )
     sh.fragmentShader = sh.fragmentShader
@@ -135,7 +136,13 @@ export function roadside(stream, group) {
         `
       // Sample the cutout one mip more sharply while driving. A short blade
       // uses a solid vertex tint and a negative U coordinate.
-      vec4 tuft=texture2D(map,vMapUv,-.82);
+      vec4 tuft=texture2D(map,vMapUv,-.28);
+      // Suppress dark mip fringes along the cut grass. Give each clump
+      // a soft taper where the individual tops thin out.
+      vec2 tile=fract(vMapUv*2.);
+      float taper=smoothstep(0.,.22,min(tile.x,1.-tile.x));
+      tuft.a*=mix(.4+.6*taper,1.,1.-step(.5,vMapUv.y));
+      tuft.rgb=mix(tuft.rgb,tuft.rgb/max(.54,tuft.a),.51);
       diffuseColor*=mix(vec4(1.),tuft,step(0.,vMapUv.x));
     `,
       )
@@ -169,8 +176,8 @@ export function roadside(stream, group) {
           const d = Math.hypot(x - (i + 0.5) * size, z - (j + 0.5) * size) * radius.value
           if (d > 139) continue
           const id = i * 1000 + j
-          const level = d < 47 ? 2 : d < 82 ? 1 : 0
           const old = live.get(id)
+          const level = d < (old?.level === 2 ? 49 : 43) ? 2 : d < (old?.level === 1 ? 84 : 79) ? 1 : 0
           next.add(id)
           if (old?.level === level) continue
           const slot = { level, mesh: old?.mesh }
@@ -190,6 +197,11 @@ export function roadside(stream, group) {
           clear(v.mesh)
           live.delete(id)
         }
+    },
+    clear() {
+      for (const v of live.values()) clear(v.mesh)
+      live.clear()
+      X = Z = Infinity
     },
     dispose() {
       for (const v of live.values()) clear(v.mesh)

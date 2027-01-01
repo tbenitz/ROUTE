@@ -5,6 +5,7 @@ globalThis.self = {}
 globalThis.fetch = async (u) => new Response(await readFile(u))
 await import('../path-worker.js')
 import assert from 'node:assert/strict'
+import { configurePontiac } from '../pontiac-course.js'
 import { Sim, DEFAULTS } from '../sim.js'
 import { beginTour, enterStreet } from '../network.js'
 let count = 0,
@@ -15,6 +16,7 @@ for (const meta of routes) {
   }
   await self.onmessage({ data: meta.id })
 
+  if (meta.id === '66modern') configurePontiac(road)
   assert(road.cities.length)
   for (const city of road.cities) {
     city.prepare()

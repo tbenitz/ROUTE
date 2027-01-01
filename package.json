@@ -1,10 +1,11 @@
 {
   "name": "route-american-road-trip",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "module",
   "scripts": {
     "test": "node tests/atlas.mjs && node tests/profile.mjs && node tests/structures.mjs && node tests/controls.mjs && node tests/routes.mjs && node tests/towns.mjs && node tests/mapped.mjs && node tests/pontiac.mjs",
-    "test:scenery": "node tests/scenery.mjs"
+    "test:scenery": "node tests/scenery.mjs",
+    "test:geometry": "node tests/trees.mjs && node tests/buildings.mjs && node tests/bridge-geometry.mjs && node tests/landscape.mjs"
   }
 }

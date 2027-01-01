@@ -57,27 +57,53 @@ function flyover(
     h = 7.65 + rand(m * 3) * 1.65
   const edge = Math.max(road.at(m - 15).edge, road.at(m).edge, road.at(m + 15).edge) + 5.8
   const beamColor = rand(m * 2.7) > 0.3 ? steelwork : metal
-  const Y = (x) => h - clamp((Math.abs(x) - edge - 12) / 126) * h
+  const Y = (x) => h - clamp((Math.abs(x) - edge - 12) / (161 - edge - 12)) * h
   crossTraffic?.(m, 138, (x, dir) => P(x, Y(x) + 0.09, -dir * 2.12))
+  // Sweep exact cross sections instead of tilting independent boxes.
+  // The vertical joint plane stays identical at the crest and both toes,
+  // including when the deck crosses the interstate on a skew.
   const spans = [-161, -83, -edge - 12, edge + 12, 83, 161]
-  for (let j = 1; j < spans.length; j++) {
-    const x = spans[j - 1],
-      X = spans[j],
-      y = Y(x),
-      Y2 = Y(X)
-    beam(cement, P(x, y - 0.22), P(X, Y2 - 0.22), half * 2, 0.52)
-    beam(deck, P(x, y + 0.05), P(X, Y2 + 0.05), half * 2 - 0.4, 0.065)
-    beam(stripe, P(x, y + 0.1), P(X, Y2 + 0.1), 0.15, 0.03)
-    for (let side of [-1, 1]) {
-      const front = side * (half - 0.21)
-      beam(cement, P(x, y + 0.48, front), P(X, Y2 + 0.48, front), 0.44, 0.91)
-      beam(beamColor, P(x, y + 0.98, front), P(X, Y2 + 0.98, front), 0.18, 0.11)
-      for (let l of [0.36, 0.89]) {
-        const u = side * half * l
-        beam(beamColor, P(x, y - 0.96, u), P(X, Y2 - 0.96, u), 0.28, 1.04)
-        beam(beamColor, P(x, y - 1.47, u), P(X, Y2 - 1.47, u), 0.58, 0.105)
-      }
+  function sweep(surface, z, width, bottom, top) {
+    const ring = (x) => {
+      const a = z - width * 0.5,
+        b = z + width * 0.5,
+        h = Y(x)
+      return [P(x, h + bottom, a), P(x, h + bottom, b), P(x, h + top, b), P(x, h + top, a)]
     }
+    let prev = ring(spans[0])
+    surface.panel(...prev, 0, 0, 1, 1)
+    for (let j = 1; j < spans.length; j++) {
+      const next = ring(spans[j])
+      for (let k = 0; k < 4; k++) {
+        const l = (k + 1) % 4
+        const length = prev[k].distanceTo(next[k])
+        surface.panel(prev[k], next[k], next[l], prev[l], 0, 0, length / 3, prev[k].distanceTo(prev[l]) / 3)
+      }
+      prev = next
+    }
+    surface.panel(...prev.reverse(), 0, 0, 1, 1)
+  }
+  sweep(cement, 0, half * 2, -0.48, 0.04)
+  sweep(deck, 0, half * 2 - 0.4, 0.0175, 0.0825)
+  sweep(stripe, 0, 0.15, 0.077, 0.115)
+  for (const side of [-1, 1]) {
+    const front = side * (half - 0.21)
+    sweep(cement, front, 0.44, 0.025, 0.935)
+    sweep(beamColor, front, 0.18, 0.914, 1.035)
+    for (const l of [0.36, 0.89]) {
+      const u = side * half * l
+      sweep(beamColor, u, 0.28, -1.48, -0.44)
+      sweep(beamColor, u, 0.58, -1.5225, -1.4175)
+    }
+    // Return the last span to land with an abutment and tapered wing
+    // walls. Extend below the lowest roadside grade to anchor both ends.
+    const start = side * 110,
+      end = side * 161
+    const edgePoint = (x, z) => P(x, Y(x) - 0.31, z)
+    for (const z of [-half, half])
+      cement.panel(P(start, -11, z), P(end, -11, z), edgePoint(end, z), edgePoint(start, z), 0, 0, 15, 3)
+    for (const x of [start, end])
+      cement.panel(P(x, -11, -half), P(x, -11, half), edgePoint(x, half), edgePoint(x, -half), 0, 0, 4, 3)
   }
   for (let side of [-1, 1]) {
     const x = side * edge
@@ -94,14 +120,14 @@ function flyover(
       )
     }
     for (let z of [-0.58 * half, 0.58 * half]) {
-      beam(cement, P(x, -1, z), P(x, h - 2.3, z), 1.07, 1.37)
+      beam(cement, P(x, -5, z), P(x, h - 2.3, z), 1.07, 1.37)
       beam(cement, P(x, -0.15, z), P(x, 0.68, z), 1.88, 1.84)
       beam(cement, P(x, h - 2.88, z), P(x, h - 2.3, z), 1.75, 1.75)
     }
     beam(cement, P(x, h - 1.94, -half), P(x, h - 1.94, half), 1.72, 0.94)
     for (let off of [42, 76, 110]) {
       const xx = side * off
-      beam(cement, P(xx, -6), P(xx, Y(xx) - 1.78), 3.9, 1.7)
+      beam(cement, P(xx, -11), P(xx, Y(xx) - 1.78), 3.9, 1.7)
       beam(cement, P(xx, Y(xx) - 1.89, -half), P(xx, Y(xx) - 1.89, half), 1.95, 0.87)
     }
     for (let off of [12, 48, 86]) {
@@ -367,7 +393,16 @@ export function construction(
   const endcap = (p, w, h) => {
     const P = (x, y) => local(p, x, y)
     for (let k of [-1, 1]) {
-      cement.panel(P(k * w, -0.2), P(k * (w + 2), -0.2), P(k * (w + 2), h + 1.7), P(k * w, h + 1.7), 0, 0, 1, 1)
+      cement.panel(
+        P(k * w, -0.2),
+        P(k * (w + 2), -0.2),
+        P(k * (w + 2), h + 1.7),
+        P(k * w, h + 1.7),
+        0,
+        0,
+        1,
+        1,
+      )
       for (let j = 0; j < 9; j++) {
         let a = (j * pi) / 18,
           b = ((j + 1) * pi) / 18,
@@ -429,7 +464,16 @@ export function construction(
         surf.panel(A(x, y), B(X, y), B(X, h), A(x, h), 0, 0, 1, 1)
       }
       const panel = (surf, x, h, y, H, X = x, Y = y, scale = 4) =>
-        surf.panel(A(x, h), A(y, H), B(Y, H), B(X, h), x / scale, (m - s) / scale, y / scale, (m + 3 - s) / scale)
+        surf.panel(
+          A(x, h),
+          A(y, H),
+          B(Y, H),
+          B(X, h),
+          x / scale,
+          (m - s) / scale,
+          y / scale,
+          (m + 3 - s) / scale,
+        )
       const w = tunnel ? width : road.at(m).edge + 2.93,
         W = tunnel ? width : road.at(m + 3).edge + 2.93
       const r = road.at(m),
@@ -529,17 +573,18 @@ export function construction(
         }
         if (m === lo || m + 3 === hi) {
           const P = m === lo ? A : B
+          const wing = (m === lo ? w : W) + 6
           const retaining = viaduct || r.urban > 0.37 ? cement : cliff
           for (let k of [-1, 1]) {
             const d = m === lo ? m : m + 3
             const y = road.lift(d)
             const far = viaduct ? 140 : 174
-            retaining.panel(P(0, -0.09), P(k * (w + 6), -0.09), P(k * (w + 6), -15), P(0, -15), 0, 0, 2, 1)
+            retaining.panel(P(0, -0.06), P(k * wing, -0.06), P(k * wing, -15), P(0, -15), 0, 0, 2, 1)
             retaining.panel(
-              P(k * (w + 6), -0.09),
+              P(k * wing, -0.06),
               P(k * far, -y + 0.15),
               P(k * far, -15),
-              P(k * (w + 6), -15),
+              P(k * wing, -15),
               0,
               0,
               18,
@@ -551,17 +596,25 @@ export function construction(
             for (const k of [-1, 1]) {
               const e = viaduct ? 140 : 174
               const y = road.lift(m === lo ? m : m + 3)
-              beam(cement, P(k * (w + 1), -0.18), P(k * (w + 6), -0.18), 0.51, 0.4)
-              beam(cement, P(k * (w + 6), -0.18), P(k * e, -y + 0.05), 0.51, 0.4)
+              beam(cement, P(k * (wing - 5), -0.18), P(k * wing, -0.18), 0.51, 0.4)
+              beam(cement, P(k * wing, -0.18), P(k * e, -y + 0.05), 0.51, 0.4)
             }
           }
         }
-        panel(vault, -w, -0.93, w, -0.93, -W, W)
+        // Seal the whole deck between the *outside* parapet faces. Keep
+        // this on the pavement's three-metre grid through bends and joins.
+        panel(vault, -w - 0.45, -0.93, w + 0.45, -0.93, -W - 0.45, W + 0.45)
+        panel(cement, -w, -0.06, w, -0.06, -W, W)
         for (let k of [-1, 1]) {
-          wall(steelwork, k * (w - 0.52), -1.72, k * (W - 0.52), -0.83)
+          wall(steelwork, k * (w - 0.52), -1.73, k * (W - 0.52), -0.83)
           panel(steelwork, k * (w - 1.1), -1.73, k * (w + 0.12), -1.73, k * (W - 1.1), k * (W + 0.12))
         }
-        if (m % 42 === 0 && Math.abs(((m - from) % cellSize) - cellSize * 0.5) > 13 && m > lo + 8 && m < hi - 7) {
+        if (
+          m % 42 === 0 &&
+          Math.abs(((m - from) % cellSize) - cellSize * 0.5) > 13 &&
+          m > lo + 8 &&
+          m < hi - 7
+        ) {
           beam(cement, A(-w * 0.88, -1.9), A(w * 0.88, -1.9), 2.3, 1.16)
           for (let k of [-1, 1]) beam(cement, A(k * w * 0.57, -15), A(k * w * 0.57, -2.2), 1.7, 1.9)
         }
@@ -569,7 +622,23 @@ export function construction(
       for (let side of [-1, 1]) {
         const x = side * w,
           X = side * W
-        panel(cement, side * (r.edge + 1), -0.06, x + side * 0.55, -0.06, side * (R.edge + 1), X + side * 0.55)
+        if (tunnel)
+          panel(
+            cement,
+            side * (r.edge + 1),
+            -0.06,
+            x + side * 0.55,
+            -0.06,
+            side * (R.edge + 1),
+            X + side * 0.55,
+          )
+        else if (m === lo || m + 3 === hi) {
+          // Cap exposed rail ends and tie the deck into the return wall.
+          const P = m === lo ? A : B,
+            edge = m === lo ? x : X,
+            outside = edge + side * 0.45
+          cement.panel(P(edge, -0.06), P(outside, -0.06), P(outside, 0.79), P(edge, 0.79), 0, 0, 0.15, 0.57)
+        }
         wall(cement, x, -0.09, X, 0.79)
         panel(cement, x, 0.79, x + side * 0.45, 0.79, X, X + side * 0.45)
         wall(cement, x + side * 0.45, -0.93, X + side * 0.45, 0.79)

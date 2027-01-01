@@ -178,7 +178,7 @@ export class Sky {
       .lerp(C(0xe6aa67), w.dust)
       .lerp(C(0x111931), night)
     this.scene.fog.color.copy(u.air.value)
-    this.scene.fog.density = 0.00144 + 0.003 * w.rain + 0.006 * w.snow + 0.031 * w.mist ** 3 + 0.0038 * night
+    this.scene.fog.density = 0.00129 + 0.003 * w.rain + 0.006 * w.snow + 0.031 * w.mist ** 3 + 0.0038 * night
     for (let [k, v] of Object.entries({ gold, night, over: w.cloud, mist: w.mist, dust: w.dust, flash }))
       u[k].value = v
     opt.grip = clamp(1 - 0.24 * w.wet - 0.58 * w.cover - 0.1 * w.dust, 0.33, 1)

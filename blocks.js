@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { normalizeBuilding } from './buildings.js'
 import { rand } from './road.js'
 const blacktop = new T.MeshLambertMaterial({ color: 0x58595a, side: T.DoubleSide })
 const white = new T.MeshLambertMaterial({ color: 0xfaf8ed, side: T.DoubleSide })
@@ -71,13 +72,14 @@ function windowGlass(id, home) {
 // Bay windows are attached to the normalized model footprint, with recessed
 // sides so the glass has a return wall at grazing angles.
 export function fitBay(group, key, specs, size) {
+  normalizeBuilding(key, specs)
   const home = /bungalow|ranch-style|cape-cod/.test(key)
   if (!home && !/storefront|general-store|strip-mall|fast-food|corner-cafe/.test(key)) return
-  for (const [, p, k, a, mode] of specs) {
+  for (const [, p, k, a, mode, , stretch] of specs) {
     if (mode !== 'foot' || Math.abs(p.x) + Math.abs(p.z) > 225) continue
     const sc = k / Math.max(size.x, size.z),
       width = sc * size.x,
-      height = sc * size.y
+      height = sc * size.y * stretch
     if (width < 6 || height < 2.6) continue
     const wrapper = new T.Group()
     wrapper.position.copy(p)

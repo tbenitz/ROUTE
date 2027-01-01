@@ -45,6 +45,16 @@ class Batch {
     }
     this.faces.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
+  triangle(a, b, c, color) {
+    const i = this.vertices.length / 3
+    const tint = new T.Color(color)
+    for (const v of [a, b, c]) {
+      this.vertices.push(v.x, v.y, v.z)
+      this.colors.push(tint.r, tint.g, tint.b)
+      this.uv.push(v.x / 3.15, v.z / 3.15)
+    }
+    this.faces.push(i, i + 1, i + 2)
+  }
   beam(a, b, w, h, color) {
     const axis = b.clone().sub(a).normalize()
     const right = axis
@@ -84,7 +94,7 @@ class Batch {
     parent.add(m)
   }
 }
-function crossing(city, concrete, metal, [station, skew, enamel, decks]) {
+function crossing(city, concrete, metal, [station, skew, enamel, decks], mapped) {
   const r = city.road.point(station)
   // Across the highway, height above local grade, along the highway.
   const base = (x, y, z) => {
@@ -120,25 +130,21 @@ function crossing(city, concrete, metal, [station, skew, enamel, decks]) {
     }
     for (const x of [-21.6, -11, -0.48, 0.48, 11, 21.6])
       metal.beam(point(x, 5.96, -half + 1), point(x, 5.96, half - 1), 0.18, 0.48, enamel)
-    // Composite slab soffit. Its top stays just below the joined pavement.
-    const lo = half - 0.03
-    concrete.quad(
-      point(-22, 6.33, -lo),
-      point(22, 6.33, -lo),
-      point(22, 6.33, lo),
-      point(-22, 6.33, lo),
-      stone,
-    )
+    // The mapped shell includes both shoulders. The graph-only fallback
+    // also has a sealed top and ends, even before the surface tiles arrive.
+    if (!mapped) {
+      const bottom = (x, z) => point(x, 6.33, z)
+      const top = (x, z) => point(x, 6.62, z)
+      concrete.quad(bottom(-22, -half), bottom(22, -half), bottom(22, half), bottom(-22, half), stone)
+      concrete.quad(top(-22, -half), top(22, -half), top(22, half), top(-22, half), greyEdge)
+      for (const k of [-1, 1]) {
+        const z = k * half,
+          x = k * 22
+        concrete.quad(bottom(-22, z), bottom(22, z), top(22, z), top(-22, z), greyEdge, 0.47)
+        concrete.quad(bottom(x, -half), bottom(x, half), top(x, half), top(x, -half), greyEdge, 0.47)
+      }
+    }
     for (const sign of [-1, 1]) {
-      const edge = sign * lo
-      concrete.quad(
-        point(-22, 6.33, edge),
-        point(22, 6.33, edge),
-        point(22, 6.62, edge),
-        point(-22, 6.62, edge),
-        greyEdge,
-        0.47,
-      )
       // Concrete abutments, panel seams, stepped wing walls and crash rails.
       const x = sign * 22
       concrete.beam(point(x, 1, -half), point(x, 1, half), 1.38, 8.41, greyEdge)
@@ -221,7 +227,7 @@ function crossing(city, concrete, metal, [station, skew, enamel, decks]) {
 
 // Return parapets and grade-separated embankments follow the actual elevated
 // links, including their curved approaches. Clip fill out of the entire span.
-function approach(city, e, r, concrete, metal, soil) {
+function approach(city, e, r, mapped, concrete, metal, soil) {
   const x = e.x,
     z = e.z,
     dx = e.dx / e.len,
@@ -270,15 +276,16 @@ function approach(city, e, r, concrete, metal, soil) {
     // Exit 201 shares a narrow centre apron. A second shoulder would protrude
     // through the pavement of the opposing carriageway along the approach.
     if (side < 0 && e.one && e.name === 'North 1500 East Road') continue
-    // Shoulder apron with concrete fascia just below the paved edge.
-    concrete.quad(
-      deck(0, c, -0.38),
-      deck(1, c, -0.38),
-      deck(1, c, -0.039),
-      deck(0, c, -0.039),
-      greyEdge,
-      0.55,
-    )
+    // Without the tile grid, supply an approximate fascia below the shoulder.
+    if (!mapped)
+      concrete.quad(
+        deck(0, c, -0.38),
+        deck(1, c, -0.38),
+        deck(1, c, -0.039),
+        deck(0, c, -0.039),
+        greyEdge,
+        0.55,
+      )
     // Trim each approach against the bridge abutment even at a skew crossing.
     const A = across(deck(0, c, 0)),
       B = across(deck(1, c, 0))
@@ -299,6 +306,18 @@ function approach(city, e, r, concrete, metal, soil) {
     }
     soil.quad(slope(a, 0), slope(b, 0), slope(b, 0.55), slope(a, 0.55), 0xdfecbd, 0.76)
     soil.quad(slope(a, 0.55), slope(b, 0.55), slope(b, 1), slope(a, 1), 0xdce4bc)
+    // Close the triangular cut into the bank beside the abutment, even
+    // where skew means only the toe of the slope touches the wall.
+    for (const t of [a, b]) {
+      const heel = slope(t, 0),
+        toe = slope(t, 1)
+      if (Math.min(Math.abs(across(heel)), Math.abs(across(toe))) > 22.01) continue
+      const foot = (v) => new V(v.x, city.ground(v.x, v.z) - city.level - 3.2, v.z)
+      const knee = slope(t, 0.55)
+      concrete.quad(foot(heel), foot(knee), knee, heel, greyEdge, 0.37)
+      concrete.quad(foot(knee), foot(toe), toe, knee, greyEdge, 0.37)
+    }
+    if (mapped) continue
     // Road stubs end in retained fill, never a suspended sheet.
     for (const [node, t, dir] of [
       [e.a, 0, -1],
@@ -311,6 +330,94 @@ function approach(city, e, r, concrete, metal, soil) {
     }
   }
 }
+// All raised street faces are in the initial highway pack. Build the slab
+// once in town coordinates so streaming out the road paint cannot expose sky
+// through its underside. Key shared edges in centimetres across tile borders.
+function roadShell(city, grid, frames, bucket) {
+  const boundary = new Map()
+  const across = (r, v) => (r ? (v.x + city.x - r.x) * r.ca + (v.z + city.z - r.z) * r.sa : 300)
+  for (const { x, z, a } of grid.values()) {
+    for (let i = 0; i < a.length; i += 10) {
+      // Asphalt and the gravel shoulders share the same base grade, but
+      // gravel is drawn 18 mm lower. Match the elevation on both sides.
+      if (a[i] !== 0 && a[i] !== 2) continue
+      const drop = a[i] === 2 ? 18 : 0
+      if (Math.max(a[i + 3], a[i + 6], a[i + 9]) + drop < 35) continue
+      const corners = []
+      for (let j = i + 1; j < i + 10; j += 3) {
+        const u = x * 100 + a[j],
+          v = z * 100 + a[j + 1]
+        const h = (a[j + 2] + drop) / 1000
+        const grade = city.ground(u / 100, v / 100) - city.level
+        const point = (y) => new V(u / 100, grade + y, v / 100)
+        corners.push({ id: u + ',' + v, top: point(h - 0.024), base: point(h - 0.37), foot: point(-3.12) })
+      }
+      const [A, B, C] = corners
+      const frame = nearestFrame(city, A.top.x, A.top.z, frames)
+      const [concrete] = bucket(frame.key)
+      concrete.triangle(A.top, B.top, C.top, greyEdge)
+      concrete.triangle(A.base, C.base, B.base, 0x989487)
+      // Continue the back of each abutment all the way to the precise
+      // soffit outline. Skewed shoulders can overhang the bearing seat.
+      const r = frame.r
+      const cut = []
+      for (let n = 0; n < 3; n++) {
+        const p = corners[n],
+          q = corners[(n + 1) % 3]
+        if (p.id === q.id) continue
+        if (r) {
+          const a = across(r, p.base),
+            b = across(r, q.base)
+          for (const x of [-22, 22])
+            if (a < x !== b < x) {
+              const t = (x - a) / (b - a)
+              cut.push({ base: p.base.clone().lerp(q.base, t), foot: p.foot.clone().lerp(q.foot, t) })
+            }
+        }
+        const id = p.id < q.id ? p.id + '/' + q.id : q.id + '/' + p.id
+        if (!boundary.delete(id)) boundary.set(id, { p, q, frame, concrete })
+      }
+      if (cut.length === 2) concrete.quad(cut[0].foot, cut[1].foot, cut[1].base, cut[0].base, stone, 0.38)
+    }
+  }
+  // Only exposed edges need fascia. Below it retain earth all the way
+  // around curved ramps, flared junctions and the rounded ends of stubs.
+  for (const { p, q, frame, concrete } of boundary.values()) {
+    concrete.quad(p.base, q.base, q.top, p.top, greyEdge, 0.56)
+    const r = frame.r
+    const a = across(r, p.base),
+      b = across(r, q.base)
+    const wall = (u, v) =>
+      concrete.quad(
+        p.foot.clone().lerp(q.foot, u),
+        p.foot.clone().lerp(q.foot, v),
+        p.base.clone().lerp(q.base, v),
+        p.base.clone().lerp(q.base, u),
+        stone,
+        0.34,
+      )
+    // Clip each side independently to keep a clear opening for both lanes.
+    for (const sign of [-1, 1]) {
+      const A = a * sign,
+        B = b * sign
+      if (Math.max(A, B) <= 22) continue
+      wall(A < 22 ? (22 - A) / (B - A) : 0, B < 22 ? (22 - A) / (B - A) : 1)
+    }
+  }
+}
+function nearestFrame(city, x, z, frames) {
+  let nearest = Infinity,
+    idx
+  for (const [i, f] of frames.entries()) {
+    const d = Math.hypot(f.x - city.x - x, f.z - city.z - z)
+    if (d < nearest) {
+      idx = i
+      nearest = d
+    }
+  }
+  return nearest < 265 ? { key: spans[idx][0], r: frames[idx] } : { key: Math.floor(z / 450), r: null }
+}
+
 // Soft occlusion under the deck supplements dynamic daylight shadows. Feed
 // alpha per vertex for the shoulder fade and the penumbra at each end.
 function deckShade(group, city, material, [station, skew, , decks]) {
@@ -322,10 +429,18 @@ function deckShade(group, city, material, [station, skew, , decks]) {
   const cuts = [-13, -11.1, -5.55, -1.86, 1.86, 5.55, 11.1, 13]
   const rows = [
     [left - 2.5, 0],
-    [left + 0.2, 0.12],
-    [left + 3, 0.29],
-    [right - 3, 0.29],
-    [right - 0.2, 0.12],
+    [left + 0.2, 0.17],
+    [left + 3, 0.38],
+    // Daylight leaks through the open joint between separate decks.
+    ...(decks.length > 1
+      ? [
+          [-2, 0.38],
+          [0.36, 0.23],
+          [2.7, 0.38],
+        ]
+      : []),
+    [right - 3, 0.38],
+    [right - 0.2, 0.17],
     [right + 2.5, 0],
   ]
   rows.forEach(([dz, a], i) => {
@@ -334,7 +449,7 @@ function deckShade(group, city, material, [station, skew, , decks]) {
       const n = pos.length / 3
       const crown = Math.abs(x) === 5.55 ? 0.095 : 0.044
       pos.push(v.x - city.x, v.y - city.level + crown, v.z - city.z)
-      tint.push(0.003, 0.006, 0.015, Math.abs(x) > 12 ? 0 : a)
+      tint.push(0.003, 0.006, 0.015, Math.abs(x) > 12 ? 0 : a * (Math.abs(x) < 2 ? 1.3 : 1))
       if (i && j) index.push(n - 1, n, n - cuts.length, n - 1, n - cuts.length, n - 1 - cuts.length)
     })
   })
@@ -347,9 +462,17 @@ function deckShade(group, city, material, [station, skew, , decks]) {
   shade.renderOrder = 4
   group.add(shade)
 }
-export function addBridges(group, city, kit) {
+export function addBridges(group, city, kit, grid) {
+  const mapped = !!grid?.size
   const opts = { vertexColors: true, side: T.DoubleSide }
-  const concreteMaterial = new T.MeshLambertMaterial({ ...opts, map: kit.concrete ?? null })
+  // Give the existing paved fascia precedence where it coincides with
+  // the structural slab. This keeps grazing views free of depth flicker.
+  const concreteMaterial = new T.MeshLambertMaterial({
+    ...opts,
+    map: kit.concrete ?? null,
+    polygonOffset: true,
+    polygonOffsetUnits: 1,
+  })
   // Desaturate the ochre in the brushed-concrete scan for structural castings.
   concreteMaterial.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -370,6 +493,16 @@ export function addBridges(group, city, kit) {
   })
   const metalMaterial = new T.MeshLambertMaterial(opts)
   const fillMaterial = new T.MeshLambertMaterial({ ...opts, map: kit.grass ?? null })
+  fillMaterial.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      vec3 tuft=texture2D(map,vMapUv).rgb;
+      vec3 mixedSod=texture2D(map,mat2(.6,.8,-.8,.6)*vMapUv*.246).rgb;
+      diffuseColor.rgb*=mix(tuft,mixedSod,.54)*.62+vec3(.043,.071,.018);
+    `,
+    )
+  }
   const buckets = new Map()
   const bucket = (k) => {
     if (!buckets.has(k)) buckets.set(k, [new Batch(), new Batch(), new Batch()])
@@ -377,24 +510,16 @@ export function addBridges(group, city, kit) {
   }
   for (const span of spans) {
     const [concrete, metal] = bucket(span[0])
-    crossing(city, concrete, metal, span)
+    crossing(city, concrete, metal, span, mapped)
     deckShade(group, city, shadeMat, span)
   }
   const frames = spans.map(([s]) => city.road.point(s))
   for (const e of city.edges) {
     if (Math.max(e.h, e.h + e.dh) < 0.04 || e.len < 0.02) continue
-    let nearest = Infinity,
-      idx
-    for (const [i, f] of frames.entries()) {
-      const d = Math.hypot(f.x - city.x - e.x, f.z - city.z - e.z)
-      if (d < nearest) {
-        idx = i
-        nearest = d
-      }
-    }
-    const k = nearest < 265 ? spans[idx][0] : Math.floor(e.z / 450)
-    approach(city, e, nearest < 265 ? frames[idx] : null, ...bucket(k))
+    const { key, r } = nearestFrame(city, e.x, e.z, frames)
+    approach(city, e, r, mapped, ...bucket(key))
   }
+  if (mapped) roadShell(city, grid, frames, bucket)
   for (const [concrete, metal, soil] of buckets.values()) {
     concrete.flush(group, concreteMaterial)
     metal.flush(group, metalMaterial)

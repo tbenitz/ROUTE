@@ -22,6 +22,18 @@ export const tests = [
   ['pPaint', 'Markings and wear', 'Look for long clean stretches, isolated repairs and worn seams.'],
   ['pVerge', 'Roadside landscape', 'Check the shoulder grass, farm fields and trees at highway speed.'],
   ['pBridge', 'Overpasses', 'Check the approaches, beams and supports from the interstate.'],
+  ['pVolume', '3D trees', 'Check for branches, gaps between leaves, and depth when looking sideways.'],
+  [
+    'pCrop',
+    'Grass and fields',
+    'Can you see individual blades by the shoulder and continuous crop rows farther out?',
+  ],
+  ['pHeight', 'Building scale', 'Compare doors and windows to parked cars and people on the town detour.'],
+  [
+    'pFar',
+    'Distance and motion',
+    'Watch the tree line and roofs as you approach. Note any sudden changes or stutters.',
+  ],
 ]
 export function trialMenu(data, old, sky) {
   return `<div class="pTrial"><div class="pIntro"><span>ILLINOIS &nbsp; / &nbsp; I-55 SOUTH</span><strong>10.0 mi</strong></div>
