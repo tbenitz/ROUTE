@@ -125,3 +125,16 @@ The [Game-Assets library](https://github.com/tbenitz/Game-Assets/tree/library) s
 - [Female construction worker](https://mint.gg/free-3d-models/female-construction-worker)
 
 Selected room backdrops, foreground props and furniture cutouts are reused from [Parallax-Spaces](https://github.com/tbenitz/Parallax-Spaces). The window shader offsets three layers with the camera. The rooms are visual interiors only.
+
+## Pontiac 2K pilot
+
+The nine 2048 × 2048 texture maps in `assets/pontiac` are derived from the following [Poly Haven CC0 assets](https://polyhaven.com/license). The primary scans use a shared metric UV frame across the highway and local street mesh. The shader combines multiple scales, ambient occlusion, roughness, weather response, applied markings and wheel wear.
+
+| Scan | Artist | Source channels |
+| --- | --- | --- |
+| [Clean Asphalt](https://polyhaven.com/a/clean_asphalt) | Dimitrios Savva | Diffuse and OpenGL normal |
+| [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | Diffuse, OpenGL normal and ARM |
+| [Brushed Concrete 03](https://polyhaven.com/a/brushed_concrete_03) | Amal Kumar | Diffuse and OpenGL normal |
+| [Gravel Road](https://polyhaven.com/a/gravel_road) | Amal Kumar | Diffuse and OpenGL normal |
+
+For regeneration, name the source 2K JPEGs with each asset slug, an underscore and its channel (Diffuse, nor_gl, arm), matching each KTX2 basename. Run `BASISU=/path/to/basisu bash tools/materials.sh /path/to/scans` at the repository root. This build used Basis Universal v1.15 and mipmapped ETC1S. The runtime uses Three.js r169 KTX2Loader, WorkerPool and supporting libraries. Licenses accompany the vendored files under [vendor](../vendor/) and [vendor/libs](../vendor/libs/).

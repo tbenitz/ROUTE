@@ -1079,3 +1079,141 @@ progress {
     flex-wrap: wrap;
   }
 }
+#home [data-do='pontiac'] {
+  color: #ffcd70;
+  font-weight: 700;
+}
+.pIntro,
+.pRow,
+.trialPath,
+.pChoice,
+.pChoice label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pIntro,
+.pChoice {
+  justify-content: space-between;
+}
+.pIntro span {
+  letter-spacing: 2px;
+  color: #ffca67;
+  font-weight: bold;
+  font-size: 12px;
+}
+.trialPath {
+  margin: 13px 0 17px;
+  font: 800 23px Tall;
+  text-transform: uppercase;
+}
+.trialPath span {
+  flex: 1;
+  height: 2px;
+  background: #ffc255;
+  position: relative;
+}
+.trialPath span:after {
+  content: '';
+  position: absolute;
+  right: 1px;
+  top: -3px;
+  border-left: 7px solid #ffc255;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+.trialPath b {
+  font: bold 15px Arial;
+  padding: 5px 14px;
+  background: #185840;
+  border: 1px solid #e1f4e6;
+  border-radius: 5px;
+}
+.pChoice {
+  margin-bottom: 10px;
+}
+.pChoice label {
+  font-size: 13px;
+  color: #c2ccd0;
+}
+.pChoice select {
+  padding: 9px 12px;
+  color: white;
+  background: #202a30;
+  border: 1px solid #ffffff30;
+  border-radius: 7px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.pRow {
+  border-top: 1px solid #ffffff1a;
+  padding: 10px 0;
+}
+.pRow span {
+  flex: 1;
+}
+.pRow small {
+  display: block;
+  color: #bdc7cd;
+  font-size: 13px;
+}
+.pRow button {
+  min-height: 38px;
+  padding: 0 15px;
+}
+.pTrial p {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #ced5d8;
+  margin: 9px 0 14px;
+}
+.pTrial details {
+  border-top: 1px solid #ffffff26;
+  padding-top: 12px;
+}
+.pTrial summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.pTrial summary b {
+  font-size: 13px;
+  color: #ffcd70;
+}
+@media (max-width: 590px) {
+  .pChoice label {
+    flex-direction: column;
+    gap: 4px;
+    align-items: start;
+  }
+  .pRow {
+    gap: 5px;
+  }
+  .pRow button {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .pRow small {
+    font-size: 11px;
+  }
+  .pChoice select {
+    padding: 7px;
+  }
+  .pChoice {
+    gap: 6px;
+  }
+}
+@media (max-width: 610px) {
+  .railtitle > span {
+    display: none;
+  }
+  .railtitle div {
+    display: none;
+  }
+  .railtitle {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .railtitle button {
+    font-size: 12px;
+  }
+}

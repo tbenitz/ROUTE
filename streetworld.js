@@ -77,7 +77,23 @@ export class StreetWorld {
     }
     const g = new kit.Surface()
     const pt = (x, z) => new V(x, city.ground(x, z) - city.level - 0.21, z)
-    g.panel(pt(-12000, -12000), pt(12000, -12000), pt(12000, 12000), pt(-12000, 12000), 0, 0, 1840, 1840)
+    if (city.pilot) {
+      // Do not project a single 24 km triangle across the camera near-plane.
+      // Subdivide for stable depth where the crown is centimeters above grass.
+      for (let x = -12000; x < 12000; x += 240)
+        for (let z = -12000; z < 12000; z += 240)
+          g.panel(
+            pt(x, z),
+            pt(x + 240, z),
+            pt(x + 240, z + 240),
+            pt(x, z + 240),
+            x / 8,
+            z / 8,
+            (x + 240) / 8,
+            (z + 240) / 8,
+          )
+    } else
+      g.panel(pt(-12000, -12000), pt(12000, -12000), pt(12000, 12000), pt(-12000, 12000), 0, 0, 1840, 1840)
     g.finish(this.group, kit.ground)
   }
   make(key, data, detail) {
@@ -111,6 +127,36 @@ export class StreetWorld {
           r / 5,
           (b * len) / 5,
         )
+      }
+      if (city.pilot) {
+        if (detail && len > 48 && kind !== 2 && h < 0.2 && rand(e.id) > 0.45) {
+          const q = off((start + end) / 2, w + 2.55, 0)
+          const near = city.nearest(q.x, q.z)
+          if (
+            near?.d > near.e.width + 1.7 &&
+            data.buildings.some(([x, z]) => Math.hypot(q.x - x, q.z - z) < 65)
+          )
+            // The asset is centered on the arm, with the post 1.25 m behind it.
+            // Anchor the post outside the curb and turn the arm toward traffic.
+            add(
+              'modern-led-street-light',
+              q.x + (1.25 * dz) / len,
+              q.z - (1.25 * dx) / len,
+              6.4,
+              Math.atan2(dz, -dx),
+            )
+        }
+        if (kind === 2 && len > 34) {
+          for (const l of [-1, 1]) {
+            const q = off((start + end) * 0.5, l * (w + 1.38), 0.42)
+            const near = city.nearest(q.x, q.z)
+            const close = [...city.off, ...city.on].some(
+              ([node]) => Math.hypot(q.x - city.points[node][0], q.z - city.points[node][1]) < 258,
+            )
+            if (!close && near?.d > near.e.width + 1.1) mesh(root, box, steel, q, 0.082, 1.02, 0.078)
+          }
+        }
+        continue
       }
       band(roads, -w, w, 0.021, start - 1.1 / len, end + 1.1 / len)
       if (kind === 2 && len > 19) {
@@ -211,7 +257,18 @@ export class StreetWorld {
         .then(({ parts, size }) => {
           if (!root.parent || !this.group.parent) return
           for (const { geo, mat } of parts) {
-            const mesh = new T.InstancedMesh(geo, mat, items.length)
+            let material = mat
+            if (city.pilot && id === 'tree_small_02' && mat.map) {
+              this.foliage ??= new Map()
+              if (!this.foliage.has(mat)) {
+                const m = mat.clone()
+                m.alphaTest = 0.17
+                m.alphaToCoverage = true
+                this.foliage.set(mat, m)
+              }
+              material = this.foliage.get(mat)
+            }
+            const mesh = new T.InstancedMesh(geo, material, items.length)
             items.forEach(([, p, k, a, mode], i) => {
               const sc = k / (mode === 'foot' ? Math.max(size.x, size.z) : size.y)
               mesh.setMatrixAt(
@@ -265,5 +322,6 @@ export class StreetWorld {
   dispose() {
     this.remove(this.group)
     this.live.clear()
+    this.foliage?.forEach((m) => m.dispose())
   }
 }

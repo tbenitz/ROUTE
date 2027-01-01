@@ -325,6 +325,7 @@ export class Engine {
       if (!obj) continue
       const p = road.point(t.s, t.x),
         dist = Math.abs(t.s - c.s)
+      if (road.pilot) p.y += road.pilot.art.height(t.s, t.x)
       obj.position.set(p.x - ctr.x, p.y - ctr.y + 0.043, p.z - ctr.z)
       obj.rotation.set(Math.atan(road.at(t.s).grade * Math.cos(t.yaw)), -p.a - t.yaw, 0, 'YXZ')
       t.night = w.night

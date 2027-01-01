@@ -156,7 +156,12 @@ export class Network {
     return { line, nodes }
   }
   pivot(f) {
-    return { x: this.x + f.x, y: this.ground(f.x, f.z) + f.h + 0.022, z: this.z + f.z, a: 0 }
+    return {
+      x: this.x + f.x,
+      y: this.ground(f.x, f.z) + f.h + (this.pilot ? 0 : 0.022),
+      z: this.z + f.z,
+      a: 0,
+    }
   }
 }
 export function install(road) {
@@ -221,8 +226,17 @@ function join(sim, city, g) {
   const dir = c.guide
   c.s = g[1]
   c.x = sim.road.at(c.s).edge - 1.85
+  let yaw = 0
+  if (city.pilot && !dir) {
+    const a = sim.road.point(c.s),
+      dx = c.free.x + city.x - a.x,
+      dz = c.free.z + city.z - a.z
+    c.s += dx * a.sa - dz * a.ca
+    c.x = dx * a.ca + dz * a.sa
+    yaw = Math.atan2(Math.sin(c.yaw - a.a), Math.cos(c.yaw - a.a))
+  }
   c.free = null
-  c.yaw = 0
+  c.yaw = yaw
   c.steer = 0
   c.signal = 0
   c.guide = false
@@ -282,7 +296,8 @@ export function enterStreet(sim) {
   if ((city.high ? c.x : Math.abs(c.x)) < edge + 0.25) return false
   city.prepare()
   for (const g of city.off) {
-    if (city.high ? c.s < g[1] - 2 || c.s > g[1] + 135 : Math.abs(c.s - g[1]) > 6) continue
+    if (city.high ? c.s < g[1] - 2 || c.s > g[1] + (city.pilot ? 163 : 135) : Math.abs(c.s - g[1]) > 6)
+      continue
     const [x, z] = city.location(c.s, c.x),
       p = city.nearest(x, z)
     if (!p || p.d > p.e.width + 1.5 || p.h > 0.75) continue

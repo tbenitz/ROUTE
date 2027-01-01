@@ -6,6 +6,10 @@ A westbound driving simulator for Chrome with nine vehicles, seven highways, and
 
 ![Opening panorama from the Photoreal Skies collection](assets/open-road.webp)
 
+## Pontiac pilot
+
+[Try the 10-mile 2K road test](https://tbenitz.github.io/ROUTE/?pontiac). Choose a full drive or start at the exit, downtown or the merge. The **Original** setting keeps the older pavement for comparison. See [controls and test notes](PONTIAC.md).
+
 ## Mapped towns
 
 Select **Mapped towns → Pontiac, IL → Ride along** to leave I-55 at Exit 201, cross Pontiac and return at 197. Steer or brake to take over. **Tab** enlarges the map. **Drive** starts in manual mode with the parking brake on. See [coverage, controls and sources](data/STREETS.md) for all 32 drives. The weather display includes road elevation in feet and grade in percent.

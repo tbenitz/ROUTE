@@ -1,8 +1,12 @@
 import { selection, navigate, tours } from './navigator.js'
-import { beginTour } from './network.js'
+import { trialMenu, trials, count } from './pontiac-menu.js'
+import { trialStart } from './pontiac-course.js'
+import { beginTour, enterStreet, freeMove } from './network.js'
 let large = false
 import { checks, reviewHTML, streetMap } from './review.js'
-let scout = null
+let scout = null,
+  oldRoads = false,
+  trialSky = 0
 import { district } from './districts.js'
 import { routes } from './data/index.js'
 import { VEHICLES, Sim, DEFAULTS } from './sim.js'
@@ -587,16 +591,24 @@ function controls() {
 function pause() {
   show(
     'pause',
-    'Trip paused',
-    '<h3>' +
-      place(meta.towns[from]) +
-      ' → ' +
-      place(meta.towns[to]) +
-      '</h3><p>' +
-      miles(Math.max(0, sim.end - sim.car.s)) +
-      ' remaining · ' +
-      carName(sim.car.model) +
-      '</p><div class="tools">' +
+    scout?.pilot ? 'Pontiac · ' + (oldRoads ? 'Original' : '2K road test') : 'Trip paused',
+    (scout?.pilot
+      ? button('pontiac', 'Compare roads & review', true) +
+        '<p>' +
+        miles(sim.car.odo) +
+        ' driven · ' +
+        carName(model) +
+        '</p>'
+      : '<h3>' +
+        place(meta.towns[from]) +
+        ' → ' +
+        place(meta.towns[to]) +
+        '</h3><p>' +
+        miles(Math.max(0, sim.end - sim.car.s)) +
+        ' remaining · ' +
+        carName(sim.car.model) +
+        '</p>') +
+      '<div class="tools">' +
       button('close', 'Resume', true) +
       button('towns', 'Mapped towns') +
       button('review', 'Realism review') +
@@ -663,6 +675,16 @@ async function drive(record) {
   try {
     const [road] = await Promise.all([openRoad(meta), loadCar(model)])
     opt.end = to === meta.towns.length - 1 ? road.length : meta.towns[to][0]
+    if (record?.pilot) {
+      if (!oldRoads) {
+        $('stage').textContent = 'Pontiac · Loading 2K pavement and street geometry'
+        const { initPontiac } = await import('./pontiac.js')
+        await initPontiac(road, engine.renderer)
+      }
+      const city = road.city(156360)
+      city.prepare()
+      opt.end = city.finish[1] + 10 * MILE - (city.start[1] - trialStart) - city.spline.at(-1).length
+    }
     const start = record?.s ?? meta.towns[from][0]
     sim = new Sim(road, opt, model, start)
     lastImpact = 0
@@ -681,8 +703,23 @@ async function drive(record) {
     } else if (opt.startAuto) sim.toggleAuto()
     $('stage').textContent = 'Loading ' + carName(model).toLowerCase() + ' and road scenery'
     large = false
-    if (record?.guided) beginTour(sim)
+    if (record?.pilot && record.travel) {
+      const c = sim.car
+      beginTour(sim)
+      enterStreet(sim)
+      c.free.travel = record.travel
+      const city = road.city(c.free.m),
+        [vx, vz] = city.points[city.via]
+      c.free.visited = city.spline.some(
+        (p) => p.length < record.travel && Math.hypot(vx - p.x, vz - p.z) < 38,
+      )
+      freeMove(sim, 0, 0, 0)
+      c.guide = record.guided
+      c.park = !record.guided
+      sim._clearSpace()
+    } else if (record?.guided) beginTour(sim)
     engine.start(sim)
+    if (record?.pilot && trialSky === 2) engine.sky.w.wet = 0.86
     $('home').hidden = true
     $('wind').hidden = false
     $('land').hidden = true
@@ -709,17 +746,21 @@ async function drive(record) {
     paint(0.016)
     $('game').hidden = false
     notify(
-      record?.town
-        ? record.guided
-          ? 'Following mapped streets · steer to take over'
-          : 'P to drive · Y for guided drive · Tab for map'
-        : record
-          ? scout
-            ? 'Test drive · P to release · Esc for review'
-            : 'Trip restored · P to release parking brake or F for auto drive'
-          : sim.car.auto
-            ? 'Auto drive active · steer or brake to take over'
-            : 'WASD to drive   ·   F for auto drive   ·   C for cameras',
+      record?.pilot
+        ? (oldRoads ? 'Original' : 'Pontiac 2K') +
+            (record.guided ? ' · Steer to take over' : ' · P to drive') +
+            ' · Esc for review'
+        : record?.town
+          ? record.guided
+            ? 'Following mapped streets · steer to take over'
+            : 'P to drive · Y for guided drive · Tab for map'
+          : record
+            ? scout
+              ? 'Test drive · P to release · Esc for review'
+              : 'Trip restored · P to release parking brake or F for auto drive'
+            : sim.car.auto
+              ? 'Auto drive active · steer or brake to take over'
+              : 'WASD to drive   ·   F for auto drive   ·   C for cameras',
       5300,
     )
     frameStamp = performance.now()
@@ -758,14 +799,62 @@ document.addEventListener('input', (e) => {
   const record = (stored.review[pass || note] ??= {})
   if (pass) record.ok = e.target.checked
   else record.note = e.target.value
-  $('passed').textContent =
-    checks.filter(([key]) => stored.review[key]?.ok).length + ' of ' + checks.length + ' accepted'
+  if ($('pCount')) $('pCount').textContent = count(stored.review)
+  if ($('passed'))
+    $('passed').textContent =
+      checks.filter(([key]) => stored.review[key]?.ok).length + ' of ' + checks.length + ' accepted'
   persist()
 })
 function action(act) {
   if (busy) return
+  if (act === 'pilotEnd') {
+    goHome()
+    return action('pontiac')
+  }
+  if (act === 'pontiac') {
+    show('pontiac', 'Pontiac road test', trialMenu((stored.review ??= {}), oldRoads, trialSky))
+    for (const field of document.querySelectorAll('[data-note]'))
+      field.value = stored.review[field.dataset.note]?.note || ''
+    return
+  }
+  if (act.startsWith('pilot-')) {
+    const [, i, mode] = act.split('-'),
+      [, , s, travel] = trials[+i]
+    oldRoads = $('version').value === 'old'
+    trialSky = Number($('trialSky').value)
+    if (sim) goHome()
+    scout = { opt: { ...opt }, id: meta.id, model, pilot: true }
+    const hour = [14, 18.5, 15, 23][trialSky]
+    Object.assign(opt, {
+      hour,
+      weather: trialSky === 2 ? 'Light rain' : 'Sunny',
+      clock: 0,
+      dynamic: false,
+      autoLight: true,
+      events: false,
+      view: 5,
+      rate: 1,
+      manual: false,
+      assist: false,
+      density: 0.38,
+      arrival: 'Park',
+    })
+    return drive({
+      id: '66modern',
+      s,
+      x: 7.4,
+      clock: hour,
+      model,
+      from: 0,
+      to: byId('66modern').towns.length - 1,
+      day: 188,
+      pilot: true,
+      travel,
+      guided: mode === 'guided',
+    })
+  }
   if (act === 'towns') {
-    show('towns', 'Mapped towns', selection())
+    show('towns', 'Mapped towns', button('pontiac', 'Pontiac · 2K road test', true) + selection())
     return
   }
   if (act.startsWith('manualTown-') || act.startsWith('guidedTown-')) {
@@ -798,7 +887,11 @@ function action(act) {
     })
   }
   if (act === 'review') {
-    show('review', 'Realism review', reviewHTML((stored.review ??= {}), sim && !scout))
+    show(
+      'review',
+      'Realism review',
+      button('pontiac', 'Pontiac · 2K road test') + reviewHTML((stored.review ??= {}), sim && !scout),
+    )
     for (const field of document.querySelectorAll('[data-note]'))
       field.value = stored.review[field.dataset.note]?.note || ''
     return
@@ -1202,6 +1295,14 @@ function updateHud(reg, w) {
           ? 'Tab · Map   /   R · Recover'
           : 'Mapped town · Tab for map'
   } else $('streets').classList.remove('largeMap')
+  if (scout?.pilot) {
+    $('progress').firstChild.style.width = 100 * clamp(c.odo / (10 * MILE)) + '%'
+    if (!area) {
+      $('position').textContent = 'I-55 South · Pontiac'
+      $('distance').textContent = 'Exit 197 · Back on I-55'
+    }
+    if (c.park) msg = 'P · Drive   /   Esc · Compare'
+  }
   $('status').textContent = (opt.rate > 1 ? opt.rate + '×  ' : '') + msg
 }
 function paint(dt) {
@@ -1234,22 +1335,36 @@ function frame(stamp) {
       }
       if (sim.arrived) {
         save()
-        show(
-          'arrived',
-          'Destination reached',
-          '<h3>' +
-            place(meta.towns[to]) +
-            '</h3><p>' +
-            miles(sim.car.odo) +
-            ' driven · ' +
-            Math.floor(sim.time / 3600) +
-            ' hr ' +
-            Math.floor((sim.time / 60) % 60) +
-            ' min of driving</p><div class="tools">' +
-            button('home', 'Back to highways', true) +
-            (to < meta.towns.length - 1 ? button('extend', 'Continue west') : '') +
-            '</div>',
-        )
+        if (scout?.pilot) {
+          show(
+            'arrived',
+            'Pontiac test complete',
+            '<p>' +
+              miles(sim.car.odo) +
+              ' driven · ' +
+              (oldRoads ? 'Original' : '2K roads') +
+              '</p><div class="tools">' +
+              button('pilotEnd', 'Compare roads & review', true) +
+              button('home', 'End test') +
+              '</div>',
+          )
+        } else
+          show(
+            'arrived',
+            'Destination reached',
+            '<h3>' +
+              place(meta.towns[to]) +
+              '</h3><p>' +
+              miles(sim.car.odo) +
+              ' driven · ' +
+              Math.floor(sim.time / 3600) +
+              ' hr ' +
+              Math.floor((sim.time / 60) % 60) +
+              ' min of driving</p><div class="tools">' +
+              button('home', 'Back to highways', true) +
+              (to < meta.towns.length - 1 ? button('extend', 'Continue west') : '') +
+              '</div>',
+          )
       }
     } catch (e) {
       console.error(e)
@@ -1282,3 +1397,5 @@ try {
 selectRoute('66')
 preview(0)
 requestAnimationFrame(frame)
+
+if (new URLSearchParams(location.search).has('pontiac')) db.then(() => action('pontiac'))

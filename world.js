@@ -280,6 +280,7 @@ class Chunk {
     const onSpan = (m, pad = 0) => spans.some(([from, to]) => m >= from - pad && m < to + pad)
     const overhead = road.overpasses.filter((m) => m > s - 115 && m < end + 115)
     const area = road.city(mid)
+    const trial = road.pilot?.art.active(s)
     const plan = (this.plan = section(road, index))
     const hub = road.hub(mid, 104)
     if (hub) {
@@ -506,12 +507,15 @@ class Chunk {
         for (let k = -a.edge; k < a.edge; k += 1) strip(lines, k, k + 0.46, 0.048)
       }
     }
-    bitumen.finish(root, asphalt)
-    lines.finish(root, paint)
-    yellow.finish(root, stripe)
+    if (trial) road.pilot.art.build(root, s, origin)
+    else {
+      bitumen.finish(root, asphalt)
+      lines.finish(root, paint)
+      yellow.finish(root, stripe)
+    }
     center.finish(root, pale)
     verge.finish(root, paving)
-    repairs.finish(root, repaired)
+    if (!trial) repairs.finish(root, repaired)
     curb.finish(root, dark)
     plaza.finish(root, paving)
     lawns.finish(root, turf)
@@ -559,7 +563,14 @@ class Chunk {
             station,
             x,
             area.high ? 'EXIT ' + num + '  ↗' : area.name,
-            (area.high ? area.name : street).slice(0, 23),
+            (trial
+              ? num === '201'
+                ? 'Pontiac  •  Streator'
+                : 'Pontiac  •  Flanagan'
+              : area.high
+                ? area.name
+                : street
+            ).slice(0, 23),
             '#105840',
             5.8,
             2.38,
@@ -1187,6 +1198,7 @@ export class World {
     const area = road.city(car.free?.m ?? s)
     const pivot = (this.pivot = car.free ? area.pivot(car.free) : road.point(s, car.x)),
       reg = road.region(s)
+    if (road.pilot && !car.free) pivot.y += road.pilot.art.height(s, car.x)
     if (this.network?.city !== area) {
       this.network?.dispose()
       this.network = area
@@ -1202,6 +1214,7 @@ export class World {
           })
         : null
     }
+    road.pilot?.art.update(this.scene, pivot, settings.quality === 'Eco', weather)
     this.network?.update(pivot, settings.quality === 'Eco')
     if (car.free) {
       reg.grade = area.grade(car.free, car.yaw)
@@ -1327,6 +1340,7 @@ export class World {
     this.work.removeFromParent()
     this.basin.removeFromParent()
     this.network?.dispose()
+    this.sim.road.pilot?.art.dispose()
     this.horizon.dispose()
   }
 }

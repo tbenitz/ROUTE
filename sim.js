@@ -1421,12 +1421,31 @@ export class Sim {
         this._nextPlan = this.time + 0.095
       }
       if (c.guide) {
-        let target = 11
+        let target = this.road.pilot ? clamp(13 + (this.road.pilot.start[1] - c.s) / 26, 13, 27) : 11
         if (c.free) {
           const line = this.road.city(c.free.m).spline
           const ahead = along(line, c.free.travel + 19)
           const bend = Math.abs(Math.sin(ahead.yaw - c.yaw))
           target = 13 - 8 * bend
+          const pilot = this.road.pilot
+          if (pilot) {
+            const f = c.free
+            const e = pilot.edges[f.edge]
+            target = Math.min(target, e.kind ? 13 : 10.7)
+            if (e.kind === 2 && bend < 0.2) target = 15.25
+            const stop = pilot.stopAt?.find((d) => d > (f.served ?? -1) && d >= f.travel - 2)
+            if (stop !== undefined) {
+              const left = stop - f.travel
+              target = Math.min(target, Math.sqrt(Math.max(0, 4.9 * (left - 1.4))))
+              if (left <= 2.9 && c.v < 0.26) {
+                f.wait = (f.wait || 0) + h
+                if (f.wait > 0.95) {
+                  f.served = stop
+                  f.wait = 0
+                }
+              }
+            }
+          }
         } else if (this._safety < 0) target = 0
         input = {
           gas: Math.min(0.4, Math.max(0, (target - c.v) * 0.24)),

@@ -1,5 +1,7 @@
 # ROUTE • Realism review
 
+[Open the Pontiac road test](https://tbenitz.github.io/ROUTE/?pontiac) for the first three road passes. Its separate [three-item review](PONTIAC.md) covers junctions, materials and markings.
+
 Start at **Realism review** on the highway screen or in the pause menu. Choose **Test drive**, press **P** to release the brake and drive with **WASD**. **C** changes the camera. **Esc → Realism review** returns to the test list. A test uses its own starting time, car and driving settings. Normal trip checkpoints are protected. Starting a test from a regular drive first saves that trip.
 
 There are 19 scene shortcuts and three follow-up reviews. Each checkbox records **your** judgment. Checks and notes stay in IndexedDB in the current browser profile. Clearing site data clears them. Notes do not automatically go to GitHub or to the developer. An unchecked item can be in the game and still need work.
