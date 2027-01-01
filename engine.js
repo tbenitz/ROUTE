@@ -294,7 +294,9 @@ export class Engine {
     player.userData.update(c, dt, interior)
     this.camera(
       Math.min(dt, 0.08),
-      (road.structureAt(c.s, 35)?.[2] === 'tunnel' || road.underpassAt(c.s, 29)) &&
+      (road.structureAt(c.s, 35)?.[2] === 'tunnel' ||
+        road.underpassAt(c.s, 29) ||
+        (!c.free && road.pilot?.art.underDeck(c.s))) &&
         [4, 11, 12, 13].includes(view)
         ? 0
         : view,

@@ -50,7 +50,7 @@ export class StreetWorld {
     }
     for (const b of city.buildings) insert(b[0], b[1]).buildings.push(b)
     // Small stands along rural approaches, keeping a clear zone around every road.
-    if (!city.road.region(city.m).desert) {
+    if (!city.pilot && !city.road.region(city.m).desert) {
       for (let s = city.lo + 120; s < city.hi - 120; s += 137) {
         const side = rand(s) > 0.5 ? 1 : -1
         const [a, b] = city.location(s, side * (66 + rand(s + 1) * 143))
@@ -75,25 +75,11 @@ export class StreetWorld {
         }
       }
     }
+    // The 2K landscape follows terrain and drainage instead of a flat plane.
+    if (city.pilot) return
     const g = new kit.Surface()
     const pt = (x, z) => new V(x, city.ground(x, z) - city.level - 0.21, z)
-    if (city.pilot) {
-      // Do not project a single 24 km triangle across the camera near-plane.
-      // Subdivide for stable depth where the crown is centimeters above grass.
-      for (let x = -12000; x < 12000; x += 240)
-        for (let z = -12000; z < 12000; z += 240)
-          g.panel(
-            pt(x, z),
-            pt(x + 240, z),
-            pt(x + 240, z + 240),
-            pt(x, z + 240),
-            x / 8,
-            z / 8,
-            (x + 240) / 8,
-            (z + 240) / 8,
-          )
-    } else
-      g.panel(pt(-12000, -12000), pt(12000, -12000), pt(12000, 12000), pt(-12000, 12000), 0, 0, 1840, 1840)
+    g.panel(pt(-12000, -12000), pt(12000, -12000), pt(12000, 12000), pt(-12000, 12000), 0, 0, 1840, 1840)
     g.finish(this.group, kit.ground)
   }
   make(key, data, detail) {
@@ -228,7 +214,7 @@ export class StreetWorld {
         const facing = near ? Math.atan2(near.X - x, near.Z - z) : a
         const yaw = a + (Math.round(((facing - a) * 2) / Math.PI) * Math.PI) / 2
         add(chosen[Math.floor(r * chosen.length)], x, z, Math.min(w, 28), yaw)
-        if (w < 22 && r > 0.27) {
+        if (!city.pilot && w < 22 && r > 0.27) {
           const q = p(w * 0.39, d * 0.46, 0)
           add('tree_small_02', q.x, q.z, 3.5 + rand(k + 9) * 6, r * 6, -0.24, 'y')
         }
@@ -257,17 +243,7 @@ export class StreetWorld {
         .then(({ parts, size }) => {
           if (!root.parent || !this.group.parent) return
           for (const { geo, mat } of parts) {
-            let material = mat
-            if (city.pilot && id === 'tree_small_02' && mat.map) {
-              this.foliage ??= new Map()
-              if (!this.foliage.has(mat)) {
-                const m = mat.clone()
-                m.alphaTest = 0.17
-                m.alphaToCoverage = true
-                this.foliage.set(mat, m)
-              }
-              material = this.foliage.get(mat)
-            }
+            const material = mat
             const mesh = new T.InstancedMesh(geo, material, items.length)
             items.forEach(([, p, k, a, mode], i) => {
               const sc = k / (mode === 'foot' ? Math.max(size.x, size.z) : size.y)
@@ -322,6 +298,5 @@ export class StreetWorld {
   dispose() {
     this.remove(this.group)
     this.live.clear()
-    this.foliage?.forEach((m) => m.dispose())
   }
 }

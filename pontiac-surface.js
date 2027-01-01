@@ -4,6 +4,8 @@ import * as T from 'three'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 
 const scans = {
+  sod: 'grass_ground_Diffuse',
+  sodN: 'grass_ground_nor_gl',
   binder: 'clean_asphalt_Diffuse',
   aggregate: 'asphalt_02_Diffuse',
   smoothN: 'clean_asphalt_nor_gl',
@@ -70,22 +72,34 @@ const shade = `
    rough=.53+.39*arm.g;
    if(kind==14.){
      float x=abs(vCourse.y),chain=vCourse.z;
-     float tracks=abs(abs(mod(x-1.85+.025*sin(chain*.34),3.7)-1.85)-.8);
-     scuff=(1.-smoothstep(.085,.313,tracks))*step(1.85,x)*(1.-smoothstep(9.15,9.48,x));
+     // Wheel-path polish widens with wear and softens away from traffic.
+     float tracks=abs(abs(mod(x-1.85+.14*(regional-.5),3.7)-1.85)-.8);
+     scuff=(1.-smoothstep(.067,.29+.18*blot,tracks))*step(1.85,x)*(1.-smoothstep(9.15,9.48,x));
+     scuff*=(.36+.53*regional+.20*blot)*mix(.74,1.,step(5.55,x));
      float rumble=(1.-smoothstep(.13,.17,abs(x-9.64)))*(1.-smoothstep(.084,.115,abs(mod(chain,.315)-.1575)));
      rumble*=1.-smoothstep(8.,34.,length(vViewPosition));
      rumble*=smoothstep(0.,4.,min(min(abs(chain-152300.),abs(chain-153200.)),min(abs(chain-158580.),abs(chain-159532.)))-125.);
      base*=1.-.31*rumble;
      bump.x+=rumble*.13;
      base*=1.-.115*smoothstep(9.24,9.46,x);
+     // Pavement placed on different days leaves a subtle cold joint.
+     float joint=abs(x-5.55-.014*(blot-.5));
+     base*=1.-(.09+.09*regional)*(1.-smoothstep(.012,.055,joint));
+     float margin=smoothstep(10.48,11.30,x+.18*(blot-.5));
+     base=mix(base,texture2D(ballast,st/2.).rgb*.62,.48*margin);
    }
    if(kind==9.)scuff=.18+.25*blot;
    if(kind==16.){base=vec3(.024);rough=.48;}
    if(kind==17.){base=vec3(.092,.087,.08);rough=.57;}
-   if(kind==6.){base*=.27;rough=.51;}
-   if(kind==7.){base=mix(base,fresh,.78)*.78;rough=.72;}
+   if(kind==6.){
+     // Keep tar darker up close, then fade it before it becomes sub-pixel.
+     float strength=(.83-.37*blot)*(1.-smoothstep(11.,34.,length(vViewPosition)));
+     base*=1.-strength;
+     rough=mix(rough,.43,strength);
+   }
+   if(kind==7.){base=mix(base,fresh,.66)*(.64+.23*regional);rough=.66+.13*blot;}
    if(kind==8.){base*=.53;rough=.34;}
-   base*=1.-scuff*.146;
+   base*=1.-scuff*.196;
    rough-=.085*scuff;
    if(kind==4.||kind==5.||kind==10.||kind==11.){
      vec3 paint=kind==5.?vec3(.95,.512,.031):vec3(.92,.91,.835);
@@ -127,7 +141,7 @@ function material(state, layer) {
           'normal=normalize(normal+mat3(viewMatrix)*vec3(bump.x,0.,-bump.y));',
         )
   }
-  m.customProgramCacheKey = () => 'pontiac-v1'
+  m.customProgramCacheKey = () => 'pontiac-v2'
   return m
 }
 export async function loadSurface(renderer) {
@@ -140,7 +154,7 @@ export async function loadSurface(renderer) {
   try {
     const jobs = await Promise.allSettled(
       Object.entries(scans).map(async ([key, file]) => {
-        const t = await loader.loadAsync('assets/pontiac/' + file + '.ktx2')
+        const t = await loader.loadAsync('assets/pontiac/' + file + '.ktx2?v=2')
         textures.push(t)
         if (t.image.width !== 2048 || t.image.height !== 2048 || t.mipmaps.length < 12)
           throw Error('Incomplete texture ' + file)
@@ -165,6 +179,9 @@ export async function loadSurface(renderer) {
     surface,
     overlay,
     textures,
+    grass: state.sod.value,
+    grassNormal: state.sodN.value,
+    concrete: state.cement.value,
     update(w) {
       state.film.value = w.wet
       state.flurry.value = w.cover

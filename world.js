@@ -448,7 +448,7 @@ class Chunk {
           const y = side * a.r.median
           strip(yellow, y - 0.063, y + 0.063, 0.032)
         }
-        if (span || area) continue
+        if (span || area || trial) continue
         const z = zone(side),
           dip = z.water && !(side === 1 && (hub || apron(m)))
         let prev = side * (A + 1.96),
@@ -518,7 +518,7 @@ class Chunk {
     if (!trial) repairs.finish(root, repaired)
     curb.finish(root, dark)
     plaza.finish(root, paving)
-    lawns.finish(root, turf)
+    lawns.finish(root, trial ? road.pilot.art.median : turf)
     ground.finish(
       root,
       grassMap[
@@ -553,8 +553,8 @@ class Chunk {
       mesh(root, quad, mat, local(p, x, y), w, h, 1, -p.a)
       mesh(root, box, steel, local(p, x, y * 0.47), 0.108, y, 0.108, -p.a)
     }
-    if (area) {
-      for (const [n, q, num] of area.off) {
+    if (area || trial) {
+      for (const [n, q, num] of area?.off || []) {
         const station = q - (area.high ? 135 : 40)
         if (station >= s && station < end) {
           const x = road.at(q).edge + 6
@@ -1214,7 +1214,15 @@ export class World {
           })
         : null
     }
-    road.pilot?.art.update(this.scene, pivot, settings.quality === 'Eco', weather)
+    road.pilot?.art.update(
+      this.scene,
+      pivot,
+      settings.quality === 'Eco',
+      weather,
+      plants.map,
+      !!car.free,
+      sim.time,
+    )
     this.network?.update(pivot, settings.quality === 'Eco')
     if (car.free) {
       reg.grade = area.grade(car.free, car.yaw)
@@ -1235,7 +1243,7 @@ export class World {
           origin = road.point(s + 75),
           root = new T.Group()
         this.far.set(i, { origin, root })
-        if (road.city(s)) continue
+        if (road.city(s) || road.pilot?.art.active(s)) continue
         const plan = section(road, i)
         if (!plan.sides.some((z) => z.urban || z.dense > 0.39 || z.kind === 'industry')) continue
         const loc = (m, l, h) => {

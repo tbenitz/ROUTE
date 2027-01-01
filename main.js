@@ -1,6 +1,6 @@
 import { selection, navigate, tours } from './navigator.js'
 import { trialMenu, trials, count } from './pontiac-menu.js'
-import { trialStart } from './pontiac-course.js'
+import { trialStart, interstateStart } from './pontiac-course.js'
 import { beginTour, enterStreet, freeMove } from './network.js'
 let large = false
 import { checks, reviewHTML, streetMap } from './review.js'
@@ -679,11 +679,13 @@ async function drive(record) {
       if (!oldRoads) {
         $('stage').textContent = 'Pontiac · Loading 2K pavement and street geometry'
         const { initPontiac } = await import('./pontiac.js')
-        await initPontiac(road, engine.renderer)
+        await initPontiac(road, engine.renderer, record.interstate)
       }
       const city = road.city(156360)
       city.prepare()
-      opt.end = city.finish[1] + 10 * MILE - (city.start[1] - trialStart) - city.spline.at(-1).length
+      opt.end = record.interstate
+        ? interstateStart + 10 * MILE
+        : city.finish[1] + 10 * MILE - (city.start[1] - trialStart) - city.spline.at(-1).length
     }
     const start = record?.s ?? meta.towns[from][0]
     sim = new Sim(road, opt, model, start)
@@ -717,7 +719,10 @@ async function drive(record) {
       c.guide = record.guided
       c.park = !record.guided
       sim._clearSpace()
-    } else if (record?.guided) beginTour(sim)
+    } else if (record?.guided) {
+      if (record.interstate) sim.toggleAuto()
+      else beginTour(sim)
+    }
     engine.start(sim)
     if (record?.pilot && trialSky === 2) engine.sky.w.wet = 0.86
     $('home').hidden = true
@@ -819,11 +824,11 @@ function action(act) {
   }
   if (act.startsWith('pilot-')) {
     const [, i, mode] = act.split('-'),
-      [, , s, travel] = trials[+i]
+      [, , s, travel, interstate] = trials[+i]
     oldRoads = $('version').value === 'old'
     trialSky = Number($('trialSky').value)
     if (sim) goHome()
-    scout = { opt: { ...opt }, id: meta.id, model, pilot: true }
+    scout = { opt: { ...opt }, id: meta.id, model, pilot: true, interstate, start: s }
     const hour = [14, 18.5, 15, 23][trialSky]
     Object.assign(opt, {
       hour,
@@ -850,6 +855,7 @@ function action(act) {
       day: 188,
       pilot: true,
       travel,
+      interstate,
       guided: mode === 'guided',
     })
   }
@@ -1282,7 +1288,8 @@ function updateHud(reg, w) {
         (s < h.entry ? Math.round((h.entry - s) * 3.28) + ' ft' : h.high ? 'Exit ramp' : 'Local streets')
   }
   const area = road.city(c.free?.m ?? s)
-  if (area) {
+  const through = scout?.interstate && !c.free && !c.guide
+  if (area && (!through || large)) {
     const [title, hint] = navigate($('streets'), sim, area, large)
     $('position').textContent = title
     $('distance').textContent = hint
@@ -1296,10 +1303,15 @@ function updateHud(reg, w) {
           : 'Mapped town · Tab for map'
   } else $('streets').classList.remove('largeMap')
   if (scout?.pilot) {
-    $('progress').firstChild.style.width = 100 * clamp(c.odo / (10 * MILE)) + '%'
-    if (!area) {
+    const progress = scout.interstate ? (s - scout.start) / (sim.end - scout.start) : c.odo / (10 * MILE)
+    $('progress').firstChild.style.width = 100 * clamp(progress) + '%'
+    if (!area || through) {
       $('position').textContent = 'I-55 South · Pontiac'
-      $('distance').textContent = 'Exit 197 · Back on I-55'
+      const ramp = s < 152210 ? [201, 152210] : s < 158490 ? [197, 158490] : null
+      $('distance').textContent = ramp
+        ? 'Exit ' + ramp[0] + ' in ' + miles(ramp[1] - s)
+        : miles(Math.max(0, sim.end - s)) + ' to finish'
+      if (through && c.auto) msg = 'I-55 · Steer to take over'
     }
     if (c.park) msg = 'P · Drive   /   Esc · Compare'
   }

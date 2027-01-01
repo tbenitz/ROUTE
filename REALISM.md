@@ -1,6 +1,6 @@
 # ROUTE • Realism review
 
-[Open the Pontiac road test](https://tbenitz.github.io/ROUTE/?pontiac) for the first three road passes. Its separate [three-item review](PONTIAC.md) covers junctions, materials and markings.
+[Open the Pontiac road test](https://tbenitz.github.io/ROUTE/?pontiac) to see the highway through the Pontiac area. The [five review items](PONTIAC.md) cover junctions, materials, markings, landscape and overpasses.
 
 Start at **Realism review** on the highway screen or in the pause menu. Choose **Test drive**, press **P** to release the brake and drive with **WASD**. **C** changes the camera. **Esc → Realism review** returns to the test list. A test uses its own starting time, car and driving settings. Normal trip checkpoints are protected. Starting a test from a regular drive first saves that trip.
 

@@ -128,13 +128,14 @@ Selected room backdrops, foreground props and furniture cutouts are reused from 
 
 ## Pontiac 2K pilot
 
-The nine 2048 × 2048 texture maps in `assets/pontiac` are derived from the following [Poly Haven CC0 assets](https://polyhaven.com/license). The primary scans use a shared metric UV frame across the highway and local street mesh. The shader combines multiple scales, ambient occlusion, roughness, weather response, applied markings and wheel wear.
+The eleven 2048 × 2048 texture maps in `assets/pontiac` are derived from the following [Poly Haven CC0 assets](https://polyhaven.com/license). The primary scans use a shared metric UV frame across the highway and local street mesh. The shader combines multiple scales, ambient occlusion, roughness, weather response, applied markings and wheel wear.
 
 | Scan | Artist | Source channels |
 | --- | --- | --- |
+| [Grass Ground](https://polyhaven.com/a/grass_ground) | Charlotte Baglioni | Diffuse and OpenGL normal |
 | [Clean Asphalt](https://polyhaven.com/a/clean_asphalt) | Dimitrios Savva | Diffuse and OpenGL normal |
 | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | Diffuse, OpenGL normal and ARM |
 | [Brushed Concrete 03](https://polyhaven.com/a/brushed_concrete_03) | Amal Kumar | Diffuse and OpenGL normal |
 | [Gravel Road](https://polyhaven.com/a/gravel_road) | Amal Kumar | Diffuse and OpenGL normal |
 
-For regeneration, name the source 2K JPEGs with each asset slug, an underscore and its channel (Diffuse, nor_gl, arm), matching each KTX2 basename. Run `BASISU=/path/to/basisu bash tools/materials.sh /path/to/scans` at the repository root. This build used Basis Universal v1.15 and mipmapped ETC1S. The runtime uses Three.js r169 KTX2Loader, WorkerPool and supporting libraries. Licenses accompany the vendored files under [vendor](../vendor/) and [vendor/libs](../vendor/libs/).
+For regeneration, name the source 2K JPEGs with each asset slug, an underscore and its channel (Diffuse, nor_gl, arm), matching each KTX2 basename. Install Node and ImageMagick. The script uses `tools/asphalt.mjs` to fill the repeating splits with intact aggregate from the same scan, matching all three channels. The meadow shader uses the two Grass Ground channels and game-generated grass and crop cutouts. The foliage uses the existing grove atlas. Run `BASISU=/path/to/basisu bash tools/materials.sh /path/to/scans` at the repository root. This build used Basis Universal v1.15 and mipmapped ETC1S. The runtime uses Three.js r169 KTX2Loader, WorkerPool and supporting libraries. Licenses accompany the vendored files under [vendor](../vendor/) and [vendor/libs](../vendor/libs/).

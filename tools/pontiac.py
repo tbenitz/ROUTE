@@ -3,8 +3,9 @@ Shapely 2.1+ with GEOS 3.10+. No GIS libraries or processing needed in the brows
 Derived map data © OpenStreetMap contributors and Microsoft, ODbL 1.0.
 """
 
-import collections, gzip, json, math, random, struct, subprocess, time
+import collections, json, math, random, struct, subprocess, time
 from pathlib import Path
+from roadpacks import packs
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -443,19 +444,10 @@ out = bytearray()
 for (x, z), lo, hi in zip(groups, starts, [*starts[1:], len(a)]):
     out.extend(struct.pack("<hhi", x, z, hi - lo))
     out.extend(a[lo:hi, 2:].astype("<i2").tobytes())
-payload = gzip.compress(out, compresslevel=7, mtime=0)
-size = 850000
-parts = []
-for i in range(0, len(payload), size):
-    path = dst / ("mesh%d.bin" % len(parts))
-    path.write_bytes(payload[i : i + size])
-    parts.append(path.name)
-manifest = dict(
-    tiles=len(groups),
-    faces=len(a),
-    parts=parts,
+manifest = packs(dst, out, d)
+manifest.update(
     stops=[[round(float(t), 3) for t in row[:3]] + [row[3]] for row in stops],
     controls=controls,
 )
 (dst / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
-log("faces", len(a), "tiles", len(groups), "packed bytes", len(payload))
+log("faces", manifest["faces"], "tiles", manifest["tiles"], "packs", len(manifest["packs"]))

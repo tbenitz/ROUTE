@@ -2,31 +2,11 @@ import * as T from 'three'
 import { loadSurface } from './pontiac-surface.js'
 import { configurePontiac, highwayMin, highwayMax, mapStops } from './pontiac-course.js'
 import { rand } from './road.js'
-const base = 'data/pontiac/'
-async function get(url) {
-  const r = await fetch(base + url)
-  if (!r.ok) throw Error('Missing road file ' + url)
-  return r
-}
-async function tiles() {
-  const manifest = await (await get('manifest.json')).json()
-  const parts = await Promise.all(manifest.parts.map(async (file) => (await get(file)).arrayBuffer()))
-  const stream = new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))
-  const a = new Int16Array(await new Response(stream).arrayBuffer()),
-    grid = new Map()
-  let count = 0
-  for (let i = 0; i < a.length;) {
-    const x = a[i++],
-      z = a[i++],
-      size = a[i++] + 65536 * a[i++]
-    if (size < 1 || i + 10 * size > a.length) throw Error('Invalid Pontiac street tile')
-    grid.set(x * 1000 + z, { x: x * 360 + 180, z: z * 360 + 180, a: a.subarray(i, i + 10 * size) })
-    count += size
-    i += 10 * size
-  }
-  if (count !== manifest.faces || grid.size !== manifest.tiles) throw Error('Incomplete Pontiac street map')
-  return { grid, stops: manifest.stops, controls: manifest.controls }
-}
+import { roadPacks } from './pontiac-packs.js'
+import { addBridges, underDeck } from './pontiac-bridges.js'
+import { createTrees } from './pontiac-trees.js'
+import { boundary } from './pontiac-boundary.js'
+import { createPasture } from './pontiac-land.js'
 function geometry(root, positions, uv, course, mat, order = 0) {
   if (!positions.length) return
   const g = new T.BufferGeometry()
@@ -47,7 +27,9 @@ function tile(src, city, kit, details) {
   const batches = [[], [], []]
   for (let i = 0; i < a.length; i += 10) {
     const k = a[i]
-    if (!details && (k === 3 || k === 6 || k === 7 || k === 8 || k === 9)) continue
+    // Omit the uniform, pre-baked town crack ribbons.
+    if (k === 6) continue
+    if (!details && (k === 3 || k === 7 || k === 8 || k === 9)) continue
     const paint = k === 4 || k === 5 || k === 10
     batches[paint || k === 17 ? 2 : (k >= 3 && k < 10) || k === 16 ? 1 : 0].push(i)
   }
@@ -201,6 +183,70 @@ function pavementHeight(city, s, l) {
   const bank = Math.max(-0.014, Math.min(0.014, (a[i + 10] - a[i - 10]) * 0.52))
   return crossfall * fade * (0.061 - bank * Math.sign(l) * 2.5)
 }
+// Transverse sealant and patches belong to specific stretches, never to the
+// repeating texture. A shared resurfacing age leaves whole sections intact.
+function highwayWear(m, side, strip, vertex) {
+  if (m % 15) return
+  const older = rand(Math.floor((m + 73 * side) / 312) * 17 + side)
+  let seed = m * 257 + side
+  const pick = () => rand((seed += 13))
+  if (older < 0.38 || pick() > 0.195 * older) return
+  const a = m + 1.7 + 5.4 * pick(),
+    lane = pick() < 0.73 ? 7.4 : 3.7,
+    x = lane + (pick() < 0.5 ? -1 : 1) * (0.4 + 0.57 * pick())
+  if (pick() < 0.34) {
+    // Mill-and-fill cuts, ranging from a narrow wheel-path repair to almost
+    // a whole lane. Keep outside the stripe and within this chunk.
+    const b = a + 0.9 + 5.9 * pick(),
+      w = 0.33 + 1.04 * pick(),
+      center = lane + (x - lane) * (1.53 - w) * 0.8
+    strip(
+      7,
+      a,
+      b,
+      side * (center - w),
+      side * (center + w),
+      side * (center - w + 0.1 * pick()),
+      side * (center + w - 0.1 * pick()),
+      0.005,
+    )
+    return
+  }
+  // Taper both ends. A short fork is occasionally left by an older split.
+  function seam(start, at, dx, ds, width, branch) {
+    const count = Math.ceil(Math.hypot(dx, ds) * 7),
+      angle = Math.atan2(ds, dx),
+      dsPerp = Math.cos(angle),
+      dxPerp = -Math.sin(angle)
+    let last,
+      offset = 0
+    for (let i = 0; i <= count; i++) {
+      const t = i / count
+      offset = offset * 0.72 + (pick() - 0.5) * 0.123
+      const s = start + ds * t + dsPerp * offset,
+        l = at + dx * t + dxPerp * offset
+      if (l < 2.12 || l > 9.06 || s < m || s > m + 15) break
+      const r = width * (0.62 + pick() * 0.49) * Math.min(1, 0.11 + 5 * Math.min(t, 1 - t))
+      const pair = [-r, r].map((o) => [s + o * dsPerp, side * (l + o * dxPerp)])
+      if (last) {
+        for (const p of [last[0], last[1], pair[1], last[0], pair[1], pair[0]]) vertex(...p)
+      }
+      if (branch && i === Math.floor(count * 0.4)) {
+        seam(s, l, dxPerp * 0.8 + dx * 0.24, dsPerp * 0.8 + ds * 0.24, width * 0.57, false)
+      }
+      last = pair
+    }
+  }
+  const longitudinal = pick() < 0.4
+  seam(
+    a,
+    x,
+    longitudinal ? pick() * 0.36 - 0.18 : (lane > 5 ? -1 : 1) * (0.72 + pick() * 3.91),
+    longitudinal ? 1.2 + pick() * 5 : pick() * 2.8 - 1.4,
+    0.007 + pick() * 0.021,
+    pick() < 0.38,
+  )
+}
 // A single precision-stable frame makes the texture continuous at chunk and mesh boundaries.
 function interstate(root, city, s, origin, kit) {
   const main = [[], [], []],
@@ -259,46 +305,24 @@ function interstate(root, city, s, origin, kit) {
           side * 5.55 + 0.066,
           0.033,
         )
-      if (rand(m + side * 25) < 0.013) {
-        const x = side * (3.7 + rand(m + 3) * 3.9)
-        strip(7, m, m + 2.84, x - 0.48, x + 0.56, x - 0.54, x + 0.59, 0.006)
-        strip(6, m, m + 0.048, x - 0.48, x + 0.56, x - 0.48, x + 0.56, 0.009)
-      }
-      if (rand(m + side * 11) < 0.039) {
-        let o = 0.38
-        for (let j = 0; j < 15; j++) {
-          const f = side * (2.56 + j * 0.44),
-            n = 0.34 + rand(m * 13 + j) * 0.26
-          for (const [station, left] of [
-            [m + o, f],
-            [m + n, f + 0.44 * side],
-            [m + n + 0.048, f + 0.44 * side],
-            [m + o, f],
-            [m + n + 0.048, f + 0.44 * side],
-            [m + o + 0.048, f],
-          ]) {
-            const a = road.point(station, left),
-              x = a.x,
-              z = a.z
-            paint[0].push(
-              x - origin.x,
-              a.y - origin.y + 0.009 + pavementHeight(city, station, left),
-              z - origin.z,
-            )
-            paint[1].push(x - city.x, z - city.z)
-            paint[2].push(6, left, station)
-          }
-          o = n
-        }
-      }
+      highwayWear(m, side, strip, (station, left) => {
+        const p = road.point(station, left)
+        paint[0].push(
+          p.x - origin.x,
+          p.y - origin.y + 0.006 + pavementHeight(city, station, left),
+          p.z - origin.z,
+        )
+        paint[1].push(p.x - city.x, p.z - city.z)
+        paint[2].push(6, left, station)
+      })
     }
   }
   geometry(root, ...main, kit.surface)
   geometry(root, ...paint, kit.overlay, 2)
 }
-export async function initPontiac(road, renderer) {
+export async function initPontiac(road, renderer, interstateOnly = false) {
   const city = configurePontiac(road)
-  const [p, q] = await Promise.allSettled([loadSurface(renderer), tiles()])
+  const [p, q] = await Promise.allSettled([loadSurface(renderer), roadPacks(interstateOnly)])
   if (q.status === 'rejected') {
     p.value?.dispose()
     throw q.reason
@@ -311,6 +335,9 @@ export async function initPontiac(road, renderer) {
     signs = signKit(city, stops)
   const group = new T.Group()
   group.add(signs.things)
+  const releaseBridges = addBridges(group, city, kit)
+  const land = createPasture(city, group, kit)
+  const trees = createTrees(city, group, land.ground)
   function remove(g) {
     g.removeFromParent()
     g.traverse((m) => {
@@ -321,16 +348,24 @@ export async function initPontiac(road, renderer) {
   city.art = {
     height: (s, l) => pavementHeight(city, s, l),
     kit,
+    underDeck,
+    median: land.median,
     active(s) {
       return s >= highwayMin && s < highwayMax
     },
-    build: (root, s, origin) => interstate(root, city, s, origin, kit),
-    update(scene, pivot, eco, w) {
+    build(root, s, origin) {
+      interstate(root, city, s, origin, kit)
+      boundary(root, city, land, s, origin)
+    },
+    update(scene, pivot, eco, w, atlas, free, time) {
       if (!group.parent) scene.add(group)
       kit.update(w)
       const x = pivot.x - city.x,
         z = pivot.z - city.z
       group.position.set(-x, city.level - pivot.y, -z)
+      land.update(x, z, eco, w, time)
+      trees.update(x, z, eco, atlas)
+      if (free) q.value.approach(x, z)
       const wanted = new Set()
       const X = Math.floor(x / 360),
         Z = Math.floor(z / 360)
@@ -340,7 +375,7 @@ export async function initPontiac(road, renderer) {
             src = grid.get(key)
           if (!src) continue
           const dist = Math.hypot(x - src.x, z - src.z)
-          if (dist > (eco ? 730 : 1000)) continue
+          if (dist > (eco ? 560 : 725)) continue
           wanted.add(key)
           const old = live.get(key),
             detail = dist < (old?.detail ? 460 : 388)
@@ -358,6 +393,10 @@ export async function initPontiac(road, renderer) {
     },
     dispose() {
       signs.dispose()
+      releaseBridges()
+      trees.dispose()
+      land.dispose()
+      q.value.dispose()
       remove(group)
       live.clear()
       grid.clear()

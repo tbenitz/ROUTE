@@ -10,7 +10,19 @@
     <link rel="preload" as="font" href="assets/tall.woff2" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="ui.css" />
     <script type="importmap">
-      { "imports": { "three": "./vendor/three.js", "three/addons/": "./vendor/" } }
+      {
+        "imports": {
+          "three": "./vendor/three.js",
+          "three/addons/": "./vendor/",
+          "./engine.js": "./engine.js?roadtrip=2",
+          "./world.js": "./world.js?roadtrip=2",
+          "./streetworld.js": "./streetworld.js?roadtrip=2",
+          "./pontiac.js": "./pontiac.js?roadtrip=2",
+          "./pontiac-course.js": "./pontiac-course.js?roadtrip=2",
+          "./pontiac-menu.js": "./pontiac-menu.js?roadtrip=2",
+          "./pontiac-surface.js": "./pontiac-surface.js?roadtrip=2"
+        }
+      }
     </script>
   </head>
   <body>
@@ -118,6 +130,6 @@
       <span id="stage">Preparing your trip</span><progress></progress>
     </div>
     <div id="toast" role="status" hidden></div>
-    <script type="module" src="main.js"></script>
+    <script type="module" src="main.js?roadtrip=2"></script>
   </body>
 </html>

@@ -1,5 +1,6 @@
 import { along } from './network.js'
 // Only the trial opts in. Keep shared atlas arrays immutable for other trips.
+export const interstateStart = 148000
 export const trialStart = 151010
 export const highwayMin = 147900,
   highwayMax = 164100

@@ -1,7 +1,9 @@
 import { button } from './ui.js'
-import { trialStart } from './pontiac-course.js'
+import { trialStart, interstateStart } from './pontiac-course.js'
 export const trials = [
-  ['Full drive', 'I-55 → Pontiac → I-55', trialStart, 0],
+  ['I-55 road trip', '10 mi · Stay on the interstate', interstateStart, 0, true],
+  ['Overpasses', 'Continue under Exit 201', 152570, 0, true],
+  ['Town detour', '10 mi · Exit 201 to Exit 197', trialStart, 0],
   ['Exit 201', 'Lane split and ramp', 152075, 0],
   ['Downtown', 'Crosswalks and corners', 152210, 5336],
   ['Exit 197', 'On-ramp and merge', 152210, 10530],
@@ -17,11 +19,13 @@ export const tests = [
     '2K materials',
     'Compare dry and wet asphalt from the hood camera. Watch the texture scale as you turn.',
   ],
-  ['pPaint', 'Markings and wear', 'Inspect the merge lines, curbs, gutters, tire tracks and patched cracks.'],
+  ['pPaint', 'Markings and wear', 'Look for long clean stretches, isolated repairs and worn seams.'],
+  ['pVerge', 'Roadside landscape', 'Check the shoulder grass, farm fields and trees at highway speed.'],
+  ['pBridge', 'Overpasses', 'Check the approaches, beams and supports from the interstate.'],
 ]
 export function trialMenu(data, old, sky) {
   return `<div class="pTrial"><div class="pIntro"><span>ILLINOIS &nbsp; / &nbsp; I-55 SOUTH</span><strong>10.0 mi</strong></div>
- <div class="trialPath"><b>201</b><span></span>Pontiac<span></span><b>197</b></div>
+ <div class="trialPath"><b>I-55</b><span></span>Pontiac<span></span><b>South</b></div>
  <div class="pChoice"><label>Roads<select id="version"><option value="2k">2K upgrade</option><option value="old" ${old ? 'selected' : ''}>Original</option></select></label>
  <label>Lighting<select id="trialSky">${['Afternoon', 'Low sun', 'Light rain', 'Night'].map((s, i) => '<option value="' + i + '" ' + (i === sky ? 'selected' : '') + '>' + s + '</option>').join('')}</select></label></div>
  ${trials.map(([label, desc], i) => '<div class="pRow"><span><b>' + label + '</b><small>' + desc + '</small></span>' + button('pilot-' + i + '-manual', 'Drive') + button('pilot-' + i + '-guided', 'Ride along', !i) + '</div>').join('')}
@@ -30,4 +34,5 @@ export function trialMenu(data, old, sky) {
  ${tests.map(([key, label, hint]) => '<section class="trial"><label><input type="checkbox" data-pass="' + key + '" ' + (data[key]?.ok ? 'checked' : '') + '> ' + label + '</label><p>' + hint + '</p><input data-note="' + key + '" type="text" maxlength="600" placeholder="What still needs work?" aria-label="Notes for ' + label + '"></section>').join('')}
  <p>Only you approve a pass. Notes and checks stay in this browser.</p></details></div>`
 }
-export const count = (data) => tests.filter(([key]) => data[key]?.ok).length + ' of 3 accepted'
+export const count = (data) =>
+  tests.filter(([key]) => data[key]?.ok).length + ' of ' + tests.length + ' accepted'

@@ -8,7 +8,7 @@ A westbound driving simulator for Chrome with nine vehicles, seven highways, and
 
 ## Pontiac pilot
 
-[Try the 10-mile 2K road test](https://tbenitz.github.io/ROUTE/?pontiac). Choose a full drive or start at the exit, downtown or the merge. The **Original** setting keeps the older pavement for comparison. See [controls and test notes](PONTIAC.md).
+[Try the 10-mile 2K road test](https://tbenitz.github.io/ROUTE/?pontiac). Choose **I-55 road trip** for ten uninterrupted miles or **Overpasses** to start near the first bridge. **Town detour** keeps the drive between Exits 201 and 197 available. The **Original** setting keeps the older pavement for comparison. See [controls and test notes](PONTIAC.md).
 
 ## Mapped towns
 
